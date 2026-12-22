@@ -60,13 +60,21 @@ export function loadSessionConfig(): SessionConfig {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return { ...DEFAULT_CONFIG };
-    const parsed = JSON.parse(raw) as Omit<Partial<SessionConfig>, 'swingPool'> & {
+    const parsed = JSON.parse(raw) as Omit<Partial<SessionConfig>, 'swingPool' | 'weaponId'> & {
       swingPool?: string;
+      weaponId?: string;
     };
-    // Migrate legacy 'all-jiggle' value cleanly if present
     if (parsed.swingPool === 'all-jiggle') {
       parsed.swingPool = 'wide-short';
       parsed.jiggleEnabled = true;
+    }
+    if (
+      parsed.weaponId &&
+      parsed.weaponId !== 'vandal' &&
+      parsed.weaponId !== 'sheriff' &&
+      parsed.weaponId !== 'operator'
+    ) {
+      parsed.weaponId = 'vandal';
     }
     return { ...DEFAULT_CONFIG, ...(parsed as Partial<SessionConfig>) };
   } catch {

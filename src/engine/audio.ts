@@ -2,10 +2,8 @@ import { FlashType, WeaponId } from '../types';
 
 export type SoundSlot =
   | 'vandal'
-  | 'phantom'
   | 'sheriff'
   | 'operator'
-  | 'guardian'
   | 'headshot'
   | 'kill'
   | 'flash_telegraph'
@@ -16,10 +14,8 @@ export type SoundSlot =
 
 export const SOUND_SLOTS: SoundSlot[] = [
   'vandal',
-  'phantom',
   'sheriff',
   'operator',
-  'guardian',
   'headshot',
   'kill',
   'flash_telegraph',
@@ -146,10 +142,8 @@ export class SoundEngine {
     }
     // Common keyword match (e.g. "vandal_shot.wav", "hs_dink.mp3", "op.wav")
     if (base.includes('vandal')) return 'vandal';
-    if (base.includes('phantom')) return 'phantom';
     if (base.includes('sheriff')) return 'sheriff';
     if (base.includes('operator') || base === 'op' || base.includes('awp')) return 'operator';
-    if (base.includes('guardian')) return 'guardian';
     if (base.includes('headshot') || base.includes('dink') || base === 'hs') return 'headshot';
     if (base.includes('kill') || base.includes('ace')) return 'kill';
     if (base.includes('flash') && (base.includes('warn') || base.includes('telegraph') || base.includes('throw'))) {
@@ -325,13 +319,6 @@ export class SoundEngine {
       this.addNoiseLayer(ctx, bus, now, 'highpass', 3800, 1400, 0.7, 0.55, 0.038);
       this.addOscLayer(ctx, bus, now, 'triangle', 195, 42, 1.3, 0.088);
       this.addOscLayer(ctx, bus, now, 'sawtooth', 460, 125, 0.38, 0.032);
-    } else if (weaponId === 'phantom') {
-      // Suppressed Phantom: tight muffled sub-thump + crisp high-frequency air puff + quiet bolt clack
-      const bus = this.createGunBus(ctx, 0.38, 0.12);
-      this.addNoiseLayer(ctx, bus, now, 'bandpass', 1550, 390, 1.5, 0.58, 0.078);
-      this.addNoiseLayer(ctx, bus, now, 'highpass', 4600, 2100, 0.8, 0.25, 0.028);
-      this.addOscLayer(ctx, bus, now, 'sine', 265, 68, 0.9, 0.064);
-      this.scheduleClick(ctx, now + 0.02, 2200, 0.06);
     } else if (weaponId === 'sheriff') {
       // Hand-cannon Sheriff: saturated barking transient + deep chest thump + resonant tail
       const bus = this.createGunBus(ctx, 0.52, 0.48);
@@ -339,7 +326,7 @@ export class SoundEngine {
       this.addNoiseLayer(ctx, bus, now, 'highpass', 3000, 880, 0.9, 0.65, 0.055);
       this.addOscLayer(ctx, bus, now, 'sawtooth', 240, 44, 1.05, 0.13);
       this.addOscLayer(ctx, bus, now, 'triangle', 780, 185, 0.35, 0.048);
-    } else if (weaponId === 'operator') {
+    } else {
       // Thunderous Operator: huge sub-drop + supersonic whip + long hall tail + mechanical bolt cycle
       const bus = this.createGunBus(ctx, 0.6, 0.65);
       this.addNoiseLayer(ctx, bus, now, 'lowpass', 3400, 210, 0.6, 1.65, 0.46);
@@ -348,13 +335,6 @@ export class SoundEngine {
       this.addOscLayer(ctx, bus, now, 'sine', 78, 24, 1.25, 0.32);
       this.scheduleClick(ctx, now + 0.56, 980, 0.13);
       this.scheduleClick(ctx, now + 0.79, 1340, 0.11);
-    } else {
-      // Guardian: crisp high-velocity DMR crack + metallic ring
-      const bus = this.createGunBus(ctx, 0.48, 0.38);
-      this.addNoiseLayer(ctx, bus, now, 'bandpass', 2450, 440, 1.0, 1.25, 0.16);
-      this.addNoiseLayer(ctx, bus, now, 'highpass', 4200, 1700, 0.9, 0.6, 0.045);
-      this.addOscLayer(ctx, bus, now, 'triangle', 235, 52, 1.05, 0.095);
-      this.addOscLayer(ctx, bus, now, 'sine', 1380, 640, 0.22, 0.045);
     }
   }
 

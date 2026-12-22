@@ -1,4 +1,4 @@
-export type WeaponId = 'vandal' | 'phantom' | 'sheriff' | 'operator' | 'guardian';
+export type WeaponId = 'vandal' | 'sheriff' | 'operator';
 
 export type AngleRangeCategory = 'close' | 'mid' | 'far' | 'elevated';
 

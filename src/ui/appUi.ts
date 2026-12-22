@@ -558,7 +558,7 @@ export class AppUI {
           ${
             loadedSlots.length > 0
               ? `Active: ${loadedSlots.join(', ')}`
-              : 'Select .wav/.mp3/.ogg clips named vandal, phantom, sheriff, operator, guardian, headshot, kill, or flash_pop.'
+              : 'Select .wav/.mp3/.ogg clips named vandal, sheriff, operator, headshot, kill, or flash_pop.'
           }
         </div>
       </div>

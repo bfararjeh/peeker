@@ -1,12 +1,5 @@
 import { WeaponId, WeaponSpec } from '../types';
 
-/**
- * Tuned to feel authentically like Valorant:
- * - Razor-crisp first-shot accuracy (center-weighted Gaussian spread)
- * - Snappy burst feel: shots 1-3 climb cleanly vertically, shots 4+ shift horizontally
- * - True Valorant recovery delay (brief apex hold before crisp reset, no between-shot jitter!)
- * - Subtle per-shot FOV punch for visceral feedback without any viewmodel clutter
- */
 export const WEAPONS: Record<WeaponId, WeaponSpec> = {
   vandal: {
     id: 'vandal',
@@ -33,36 +26,6 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     fovPunchDeg: 0.48,
     damageBands: [{ maxMeters: Infinity, head: 160, body: 40, leg: 34 }],
     summary: '160 HS · any range',
-  },
-  phantom: {
-    id: 'phantom',
-    name: 'Phantom',
-    category: 'Rifle',
-    magSize: 30,
-    fireRate: 11.0,
-    adsFireRateMultiplier: 0.9,
-    automatic: true,
-    reloadSeconds: 2.5,
-    hipSpreadDeg: 0.1,
-    adsSpreadDeg: 0.05,
-    zoomLevels: [1.25],
-    isSniperScope: false,
-    recoilPitchDeg: 0.56,
-    bulletClimbRatio: 0.45,
-    maxRecoilPitchDeg: 4.5,
-    recoilYawDeg: 0.34,
-    verticalShots: 4,
-    recoveryDelaySec: 0.1,
-    recoverySeconds: 0.29,
-    bloomPerShotDeg: 0.18,
-    maxBloomDeg: 1.5,
-    fovPunchDeg: 0.34,
-    damageBands: [
-      { maxMeters: 15, head: 156, body: 39, leg: 33 },
-      { maxMeters: 30, head: 140, body: 35, leg: 29 },
-      { maxMeters: Infinity, head: 124, body: 31, leg: 26 },
-    ],
-    summary: '156 / 140 / 124 HS · silenced',
   },
   sheriff: {
     id: 'sheriff',
@@ -119,41 +82,9 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     damageBands: [{ maxMeters: Infinity, head: 255, body: 150, leg: 120 }],
     summary: '255 HS · 2.5x / 5.0x scope',
   },
-  guardian: {
-    id: 'guardian',
-    name: 'Guardian',
-    category: 'Rifle',
-    magSize: 12,
-    fireRate: 5.25,
-    adsFireRateMultiplier: 1.0,
-    automatic: false,
-    reloadSeconds: 2.5,
-    hipSpreadDeg: 0.05,
-    adsSpreadDeg: 0.0,
-    zoomLevels: [1.5],
-    isSniperScope: false,
-    recoilPitchDeg: 1.15,
-    bulletClimbRatio: 0.18,
-    maxRecoilPitchDeg: 4.2,
-    recoilYawDeg: 0.14,
-    verticalShots: 4,
-    recoveryDelaySec: 0.085,
-    recoverySeconds: 0.3,
-    bloomPerShotDeg: 0.4,
-    maxBloomDeg: 1.8,
-    fovPunchDeg: 0.62,
-    damageBands: [{ maxMeters: Infinity, head: 195, body: 65, leg: 48 }],
-    summary: '195 HS · 1.5x ADS',
-  },
 };
 
-export const WEAPON_LIST: WeaponSpec[] = [
-  WEAPONS.vandal,
-  WEAPONS.phantom,
-  WEAPONS.sheriff,
-  WEAPONS.operator,
-  WEAPONS.guardian,
-];
+export const WEAPON_LIST: WeaponSpec[] = [WEAPONS.vandal, WEAPONS.sheriff, WEAPONS.operator];
 
 export function getWeaponDamage(
   weapon: WeaponSpec,

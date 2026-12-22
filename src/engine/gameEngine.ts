@@ -688,13 +688,10 @@ export class PeekerGameEngine {
       this.effects.spawnWallImpact(hitPoint, normal);
     }
 
-    // Subtle crisp tracer (Phantom is suppressed — no visible tracer, just like Valorant)
-    if (weapon.id !== 'phantom') {
-      const tracerOrigin = new THREE.Vector3(0.08, -0.07, -0.35)
-        .applyQuaternion(this.camera.quaternion)
-        .add(origin);
-      this.effects.spawnTracer(tracerOrigin, hitPoint);
-    }
+    const tracerOrigin = new THREE.Vector3(0.08, -0.07, -0.35)
+      .applyQuaternion(this.camera.quaternion)
+      .add(origin);
+    this.effects.spawnTracer(tracerOrigin, hitPoint);
 
     // Apply Valorant recoil & bloom AFTER computing this shot's ray
     this.recoilShotsCount++;
