@@ -418,13 +418,19 @@ export class AppUI {
     `
     ).join('');
 
+    const closeMaps = MAPS.filter((m) => m.rangeCategory === 'close').map((m) => m.name);
+    const midMaps = MAPS.filter((m) => m.rangeCategory === 'mid').map((m) => m.name);
+    const farMaps = MAPS.filter((m) => m.rangeCategory === 'far').map((m) => m.name);
+    const elevMaps = MAPS.filter((m) => m.rangeCategory === 'elevated').map((m) => m.name);
+    const totalAngles = MAPS.reduce((sum, m) => sum + m.slots.length, 0);
+
     const mapOptions = `
-      <option value="all" ${this.config.mapFilter === 'all' ? 'selected' : ''}>All Maps (${MAPS.length} · 18 angles)</option>
+      <option value="all" ${this.config.mapFilter === 'all' ? 'selected' : ''}>All Maps (${MAPS.length} · ${totalAngles} angles)</option>
       <optgroup label="By Range">
-        <option value="close" ${this.config.mapFilter === 'close' ? 'selected' : ''}>Close (Bazaar)</option>
-        <option value="mid" ${this.config.mapFilter === 'mid' ? 'selected' : ''}>Mid (Courtyard)</option>
-        <option value="far" ${this.config.mapFilter === 'far' ? 'selected' : ''}>Far (Citadel)</option>
-        <option value="elevated" ${this.config.mapFilter === 'elevated' ? 'selected' : ''}>Elevated (Sanctum · Overlook · Foundry)</option>
+        <option value="close" ${this.config.mapFilter === 'close' ? 'selected' : ''}>Close (${closeMaps.length} · ${closeMaps.join(', ')})</option>
+        <option value="mid" ${this.config.mapFilter === 'mid' ? 'selected' : ''}>Mid (${midMaps.length} · ${midMaps.join(', ')})</option>
+        <option value="far" ${this.config.mapFilter === 'far' ? 'selected' : ''}>Far (${farMaps.length} · ${farMaps.join(', ')})</option>
+        <option value="elevated" ${this.config.mapFilter === 'elevated' ? 'selected' : ''}>Elevated (${elevMaps.length} · ${elevMaps.join(', ')})</option>
       </optgroup>
       <optgroup label="Specific Map">
         ${MAPS.map((m) => {

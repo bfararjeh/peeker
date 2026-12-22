@@ -29,6 +29,7 @@ import { computeSessionSummary } from './scoring';
 const VALORANT_HFOV_DEG = 103.0;
 const VALORANT_DEG_PER_COUNT = 0.07;
 const HINT_WALL_RED = new THREE.Color(0xe63946);
+const INITIAL_WALL_FADE_DELAY_SEC = 0.5;
 const WALL_FADE_DURATION_SEC = 0.62;
 const WALL_STAGGER_INTERVAL_SEC = 0.52;
 const SAME_WALL_REFLASH_GAP_SEC = 0.66;
@@ -426,7 +427,7 @@ export class PeekerGameEngine {
       return 0;
     }
 
-    let cursorSec = 0;
+    let cursorSec = INITIAL_WALL_FADE_DELAY_SEC;
     const lastEndBySlot = new Map<string, number>();
 
     for (let i = 0; i < chosenSlots.length; i++) {
@@ -448,7 +449,7 @@ export class PeekerGameEngine {
       lastEndBySlot.set(s.slot.id, cursorSec + SAME_WALL_REFLASH_GAP_SEC);
     }
 
-    // Apply t = 0 immediately so the first wall starts bright red on frame 1 of stage load
+    // Walls stay neutral grey during the initial 0.5s orienting delay, then flash red on schedule
     this.updateWallFadeColors(0);
 
     const last = this.wallFadeEvents[this.wallFadeEvents.length - 1];

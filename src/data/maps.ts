@@ -480,6 +480,318 @@ export const MAPS: MapDefinition[] = [
       },
     ],
   },
+  {
+    id: 'atrium',
+    name: 'Atrium',
+    rangeCategory: 'close',
+    playerFloorY: 0,
+    centerLookTarget: [0.0, 2.4, -13.5],
+    theme: STEEL,
+    slots: [
+      {
+        id: 'atrium-close-pillar',
+        label: 'Close Pillar',
+        distanceMeters: 10.5,
+        peekDir: 1,
+        enemyFloorY: 0,
+        cornerWallX: -2.2,
+        cornerWallZ: 9.65,
+        enemyPathZ: 10.5,
+        maxWideDistance: 2.3,
+        wallHeight: 3.1,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'atrium-right-entry',
+        label: 'Right Entry',
+        distanceMeters: 13.5,
+        peekDir: -1,
+        enemyFloorY: 0,
+        cornerWallX: 3.8,
+        cornerWallZ: 12.65,
+        enemyPathZ: 13.5,
+        maxWideDistance: 2.4,
+        wallHeight: 3.5,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'atrium-gallery',
+        label: 'Gallery Ledge',
+        distanceMeters: 16,
+        peekDir: -1,
+        enemyFloorY: 3.6,
+        cornerWallX: 1.8,
+        cornerWallZ: 15.15,
+        enemyPathZ: 16.0,
+        maxWideDistance: 2.5,
+        wallHeight: 2.9,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+    ],
+  },
+  {
+    id: 'arcade',
+    name: 'Arcade',
+    rangeCategory: 'mid',
+    playerFloorY: 0,
+    centerLookTarget: [0.0, 2.3, -20.5],
+    theme: STONE,
+    slots: [
+      {
+        id: 'arcade-left-bay',
+        label: 'Left Bay',
+        distanceMeters: 17.5,
+        peekDir: 1,
+        enemyFloorY: 0,
+        cornerWallX: -4.2,
+        cornerWallZ: 16.6,
+        enemyPathZ: 17.5,
+        maxWideDistance: 2.7,
+        wallHeight: 3.7,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'arcade-mid-kiosk',
+        label: 'Mid Kiosk',
+        distanceMeters: 20.5,
+        peekDir: -1,
+        enemyFloorY: 0,
+        cornerWallX: 1.4,
+        cornerWallZ: 19.6,
+        enemyPathZ: 20.5,
+        maxWideDistance: 2.5,
+        wallHeight: 3.1,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'arcade-east-walkway',
+        label: 'East Walkway',
+        distanceMeters: 23.5,
+        peekDir: -1,
+        enemyFloorY: 3.0,
+        cornerWallX: 5.2,
+        cornerWallZ: 22.6,
+        enemyPathZ: 23.5,
+        maxWideDistance: 2.8,
+        wallHeight: 3.2,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+    ],
+  },
+  {
+    id: 'dockyard',
+    name: 'Dockyard',
+    rangeCategory: 'mid',
+    playerFloorY: 2.6,
+    centerLookTarget: [0.0, 2.4, -22.0],
+    theme: SLATE,
+    slots: [
+      {
+        id: 'dockyard-left-stack',
+        label: 'Left Stack',
+        distanceMeters: 18,
+        peekDir: 1,
+        enemyFloorY: 0,
+        cornerWallX: -4.0,
+        cornerWallZ: 17.1,
+        enemyPathZ: 18.0,
+        maxWideDistance: 2.7,
+        wallHeight: 3.6,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'dockyard-bridge',
+        label: 'Container Bridge',
+        distanceMeters: 22,
+        peekDir: -1,
+        enemyFloorY: 3.2,
+        cornerWallX: 1.6,
+        cornerWallZ: 21.1,
+        enemyPathZ: 22.0,
+        maxWideDistance: 2.7,
+        wallHeight: 3.1,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'dockyard-far-berth',
+        label: 'Far Berth',
+        distanceMeters: 26,
+        peekDir: -1,
+        enemyFloorY: 0,
+        cornerWallX: 6.2,
+        cornerWallZ: 25.1,
+        enemyPathZ: 26.0,
+        maxWideDistance: 2.9,
+        wallHeight: 3.8,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+    ],
+  },
+  {
+    id: 'spire',
+    name: 'Spire',
+    rangeCategory: 'elevated',
+    playerFloorY: 7.4,
+    centerLookTarget: [0.0, 1.62, -20.5],
+    theme: DUSK,
+    slots: [
+      {
+        id: 'spire-near-base',
+        label: 'Near Base',
+        distanceMeters: 14.5,
+        peekDir: -1,
+        enemyFloorY: 0,
+        cornerWallX: 3.4,
+        cornerWallZ: 13.6,
+        enemyPathZ: 14.5,
+        maxWideDistance: 2.5,
+        wallHeight: 3.5,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'spire-mid-arch',
+        label: 'Mid Pillar',
+        distanceMeters: 20.5,
+        peekDir: 1,
+        enemyFloorY: 0,
+        cornerWallX: -1.2,
+        cornerWallZ: 19.6,
+        enemyPathZ: 20.5,
+        maxWideDistance: 2.6,
+        wallHeight: 3.0,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'spire-far-wall',
+        label: 'Far Left Wall',
+        distanceMeters: 26.5,
+        peekDir: 1,
+        enemyFloorY: 0,
+        cornerWallX: -6.2,
+        cornerWallZ: 25.5,
+        enemyPathZ: 26.5,
+        maxWideDistance: 2.9,
+        wallHeight: 3.9,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+    ],
+  },
+  {
+    id: 'quarry',
+    name: 'Quarry',
+    rangeCategory: 'elevated',
+    playerFloorY: 0,
+    centerLookTarget: [0.0, 4.2, -22.0],
+    theme: SAND,
+    slots: [
+      {
+        id: 'quarry-low-cut',
+        label: 'Low Cut',
+        distanceMeters: 16.5,
+        peekDir: -1,
+        enemyFloorY: 0,
+        cornerWallX: 4.4,
+        cornerWallZ: 15.6,
+        enemyPathZ: 16.5,
+        maxWideDistance: 2.6,
+        wallHeight: 3.5,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'quarry-mid-shelf',
+        label: 'Mid Shelf',
+        distanceMeters: 21.5,
+        peekDir: 1,
+        enemyFloorY: 3.2,
+        cornerWallX: -4.2,
+        cornerWallZ: 20.6,
+        enemyPathZ: 21.5,
+        maxWideDistance: 2.7,
+        wallHeight: 3.3,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'quarry-high-cliff',
+        label: 'High Cliff',
+        distanceMeters: 27.5,
+        peekDir: -1,
+        enemyFloorY: 6.2,
+        cornerWallX: 2.8,
+        cornerWallZ: 26.5,
+        enemyPathZ: 27.5,
+        maxWideDistance: 2.9,
+        wallHeight: 3.1,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+    ],
+  },
+  {
+    id: 'viaduct',
+    name: 'Viaduct',
+    rangeCategory: 'far',
+    playerFloorY: 0,
+    centerLookTarget: [0.0, 3.2, -34.5],
+    theme: SAGE,
+    slots: [
+      {
+        id: 'viaduct-left-pier',
+        label: 'Left Pier',
+        distanceMeters: 29,
+        peekDir: 1,
+        enemyFloorY: 0,
+        cornerWallX: -6.0,
+        cornerWallZ: 28.0,
+        enemyPathZ: 29.0,
+        maxWideDistance: 3.0,
+        wallHeight: 4.1,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'viaduct-overpass',
+        label: 'High Overpass',
+        distanceMeters: 34,
+        peekDir: 1,
+        enemyFloorY: 5.8,
+        cornerWallX: -1.8,
+        cornerWallZ: 33.0,
+        enemyPathZ: 34.0,
+        maxWideDistance: 3.0,
+        wallHeight: 3.3,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+      {
+        id: 'viaduct-far-arch',
+        label: 'Far Arch',
+        distanceMeters: 41,
+        peekDir: -1,
+        enemyFloorY: 0,
+        cornerWallX: 7.6,
+        cornerWallZ: 40.0,
+        enemyPathZ: 41.0,
+        maxWideDistance: 3.0,
+        wallHeight: 4.2,
+        wallDepth: 0.85,
+        openSkyChoke: true,
+      },
+    ],
+  },
 ];
 
 export function buildMapScene(map: MapDefinition): BuiltMapScene {
@@ -665,7 +977,7 @@ export function buildMapScene(map: MapDefinition): BuiltMapScene {
     addBox(2.4, 2.2, 4.8, -10.2, 3.5, -10.8, wallAltMat);
     addBox(2.8, 2.4, 5.2, 10.0, 1.2, -12.0, coverMat);
     addBox(2.4, 0.75, 2.0, 0.8, 0.375, -10.2, trimMat);
-  } else {
+  } else if (map.id === 'citadel') {
     addBox(64, 14, 1.0, 0, 7.0, -49.5, backMat);
     addBox(1.8, 7.2, 44, -17.5, 3.6, -26, wallAltMat, false, 0.08);
     addBox(1.8, 7.2, 44, 17.5, 3.6, -26, wallAltMat, false, -0.08);
@@ -675,6 +987,88 @@ export function buildMapScene(map: MapDefinition): BuiltMapScene {
     addBox(2.8, 0.45, 2.8, 11.5, 0.225, -15.0, trimMat);
     addBox(10.0, 0.45, 2.4, -1.2, 0.225, -18.5, trimMat);
     addBox(2.0, 1.5, 2.0, 9.2, 0.75, -24.0, coverMat);
+  } else if (map.id === 'atrium') {
+    // Modern open lightwell atrium with skylight rafters, low central planter, and side planters
+    addBox(36, 10, 1.0, 0, 5.0, -24, backMat);
+    addBox(1.4, 7.2, 22, -10.2, 3.6, -13, wallAltMat);
+    addBox(1.4, 7.2, 22, 10.2, 3.6, -13, wallAltMat);
+    for (const sz of [-6.0, -10.5, -15.0]) {
+      addBox(19.0, 0.35, 0.42, 0, 7.38, sz, trimMat);
+    }
+    // Low architectural atrium bench/planter in foreground (0.55m high — clear of all 3 lanes)
+    addBox(3.0, 0.55, 1.6, 0.5, 0.275, -6.2, trimMat);
+    addBox(1.6, 1.15, 1.6, -6.8, 0.575, -6.0, coverMat);
+    addBox(1.8, 1.35, 1.8, 7.2, 0.675, -7.8, coverMat);
+  } else if (map.id === 'arcade') {
+    // Grand colonnade arcade with twin column rows, overhead arch beams, and staggered low stalls
+    addBox(46, 11, 1.0, 0, 5.5, -33, backMat);
+    addBox(1.4, 6.2, 28, -12.6, 3.1, -18, wallAltMat);
+    addBox(1.4, 6.2, 28, 12.6, 3.1, -18, wallAltMat);
+    for (const cz of [-8.0, -13.5, -19.0]) {
+      addBox(0.85, 5.4, 0.85, -9.2, 2.7, cz, wallAltMat);
+      addBox(0.85, 5.4, 0.85, 9.2, 2.7, cz, wallAltMat);
+    }
+    addBox(1.0, 0.48, 13.0, -9.2, 5.64, -13.5, trimMat);
+    addBox(1.0, 0.48, 13.0, 9.2, 5.64, -13.5, trimMat);
+    addBox(19.4, 0.42, 0.6, 0, 6.09, -8.0, trimMat);
+    addBox(1.8, 1.1, 2.2, -5.8, 0.55, -10.5, coverMat);
+    addBox(1.7, 1.2, 1.7, 6.4, 0.6, -11.5, coverMat);
+  } else if (map.id === 'dockyard') {
+    // Raised player loading dock (+2.6m) overlooking open shipping container yard & crane pylons
+    addBox(11, map.playerFloorY, 5.2, 0, map.playerFloorY / 2, 1.0, trimMat);
+    addBox(54, 12, 1.0, 0, 6.0, -37, backMat);
+    addBox(1.6, 6.8, 32, -15.2, 3.4, -20, wallAltMat);
+    addBox(1.6, 6.8, 32, 15.2, 3.4, -20, wallAltMat);
+    // Tall flank crane pylons + top gantry beam far overhead
+    addBox(1.1, 10.5, 1.1, -11.8, 5.25, -13.0, trimMat);
+    addBox(1.1, 10.5, 1.1, 11.8, 5.25, -13.0, trimMat);
+    addBox(24.7, 0.65, 0.9, 0, 10.825, -13.0, wallAltMat);
+    // Stacked flank shipping containers out of sightlines
+    addBox(2.6, 2.3, 5.4, -9.8, 1.15, -10.0, coverMat);
+    addBox(2.5, 2.2, 4.8, 10.2, 1.1, -12.5, coverMat);
+    addBox(2.5, 2.2, 4.4, 10.2, 3.3, -12.8, wallAltMat);
+  } else if (map.id === 'spire') {
+    // Extreme high watchtower (+7.4m) with corner bollards overlooking a tiered sunken amphitheater
+    addBox(10.0, map.playerFloorY, 5.0, 0, map.playerFloorY / 2, 1.0, trimMat);
+    addBox(0.55, 1.2, 0.55, -4.4, map.playerFloorY + 0.6, -1.2, wallMat);
+    addBox(0.55, 1.2, 0.55, 4.4, map.playerFloorY + 0.6, -1.2, wallMat);
+
+    addBox(58, 13, 1.0, 0, 6.5, -38, backMat);
+    addBox(1.8, 7.0, 34, -15.8, 3.5, -21, wallAltMat, false, 0.1);
+    addBox(1.8, 7.0, 34, 15.8, 3.5, -21, wallAltMat, false, -0.1);
+    // Sunken plaza geometric cover blocks below
+    addBox(2.6, 1.7, 2.6, -8.5, 0.85, -11.0, coverMat);
+    addBox(2.4, 2.1, 2.0, 8.8, 1.05, -16.5, wallAltMat);
+    addBox(3.4, 0.55, 3.4, 2.6, 0.275, -24.0, trimMat);
+    addBox(2.2, 1.8, 2.2, 9.6, 0.9, -27.5, coverMat);
+  } else if (map.id === 'quarry') {
+    // Stepped quarry amphitheater with layered strata flank walls and rugged monolithic cover
+    addBox(54, 14, 1.0, 0, 7.0, -38.5, backMat);
+    // Tiered stepped flank cliff ledges on left and right
+    addBox(2.6, 2.8, 32, -13.2, 1.4, -20, wallAltMat);
+    addBox(2.2, 5.8, 32, -15.6, 2.9, -20, trimMat);
+    addBox(2.6, 2.8, 32, 13.2, 1.4, -20, wallAltMat);
+    addBox(2.2, 5.8, 32, 15.6, 2.9, -20, trimMat);
+    // Quarry stone blocks on foreground flanks
+    addBox(2.4, 1.5, 2.2, -7.8, 0.75, -10.0, coverMat);
+    addBox(1.4, 1.1, 1.4, -7.2, 2.05, -10.4, trimMat);
+    addBox(2.6, 1.6, 2.4, 8.4, 0.8, -11.2, coverMat);
+    addBox(3.8, 0.48, 2.2, -0.4, 0.24, -12.5, trimMat);
+  } else {
+    // Viaduct — grand long-range bridge & monumental piers stretching to 41m
+    addBox(68, 15, 1.0, 0, 7.5, -52, backMat);
+    addBox(1.8, 8.0, 48, -18.5, 4.0, -27, wallAltMat);
+    addBox(1.8, 8.0, 48, 18.5, 4.0, -27, wallAltMat);
+    // Towering viaduct side piers along the vista
+    for (const pz of [-13, -23, -33]) {
+      addBox(1.6, 9.5, 1.6, -13.5, 4.75, pz, wallAltMat);
+      addBox(1.6, 9.5, 1.6, 13.5, 4.75, pz, wallAltMat);
+    }
+    addBox(2.0, 0.65, 23, -13.5, 9.825, -23, trimMat);
+    addBox(2.0, 0.65, 23, 13.5, 9.825, -23, trimMat);
+    // Low bridge divider curb & flank cover
+    addBox(1.8, 1.2, 3.6, -8.5, 0.6, -16.5, coverMat);
+    addBox(1.8, 1.3, 3.2, 9.2, 0.65, -21.0, coverMat);
   }
 
   return {
