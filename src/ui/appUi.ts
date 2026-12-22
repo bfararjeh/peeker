@@ -400,7 +400,7 @@ export class AppUI {
     const angleOptions = `
       <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length} · ${MAP_NAMES.length} maps)</option>
       <optgroup label="By Range">
-        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close (${closeCount} · 12–16m)</option>
+        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close (${closeCount} · 11–15m)</option>
         <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid (${midCount} · 18–25m)</option>
         <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far (${farCount} · 30–38m)</option>
         <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated (${elevCount})</option>
@@ -461,7 +461,6 @@ export class AppUI {
   private buildSettingsTabHtml(): string {
     const s = this.settings;
     const ch = s.crosshair;
-    const loadedSlots = this.engine.getLoadedSoundSlots();
 
     return `
       <div class="config-group">
@@ -541,25 +540,6 @@ export class AppUI {
         </div>
         <div class="slider-row">
           <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="${s.masterVolume}" />
-        </div>
-      </div>
-
-      <div class="config-group">
-        <div class="group-label">
-          <span>Custom Sound Pack</span>
-          ${loadedSlots.length > 0 ? `<span class="group-value">${loadedSlots.length} loaded</span>` : ''}
-        </div>
-        <div class="sound-pack-row">
-          <label class="secondary-btn" for="sound-pack-input">Load Audio Files</label>
-          <input id="sound-pack-input" type="file" accept="audio/*" multiple class="hidden" />
-          ${loadedSlots.length > 0 ? '<button id="clear-sounds-btn" class="secondary-btn">Reset</button>' : ''}
-        </div>
-        <div class="sound-pack-note">
-          ${
-            loadedSlots.length > 0
-              ? `Active: ${loadedSlots.join(', ')}`
-              : 'Select .wav/.mp3/.ogg clips named vandal, sheriff, operator, headshot, kill, or flash_pop.'
-          }
         </div>
       </div>
     `;
@@ -733,19 +713,6 @@ export class AppUI {
         saveSettings(this.settings);
         this.engine.updateSettings(this.settings);
         if (volVal) volVal.textContent = `${Math.round(v * 100)}%`;
-      });
-
-      const soundInput = this.menuEl.querySelector<HTMLInputElement>('#sound-pack-input');
-      soundInput?.addEventListener('change', async () => {
-        if (soundInput.files && soundInput.files.length > 0) {
-          await this.engine.importSoundFiles(soundInput.files);
-          this.renderMenu();
-        }
-      });
-
-      this.menuEl.querySelector('#clear-sounds-btn')?.addEventListener('click', () => {
-        this.engine.clearCustomSounds();
-        this.renderMenu();
       });
     }
   }

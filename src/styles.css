@@ -342,23 +342,6 @@ input[type='range'] {
   justify-content: center;
 }
 
-.sound-pack-row {
-  display: flex;
-  gap: 8px;
-}
-
-.sound-pack-row .secondary-btn {
-  flex: 1;
-  padding: 8px 10px;
-  text-align: center;
-}
-
-.sound-pack-note {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.4;
-}
-
 .primary-cta {
   margin-top: auto;
   width: 100%;
