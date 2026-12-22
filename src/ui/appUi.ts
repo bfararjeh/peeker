@@ -1,4 +1,4 @@
-import { ANGLES, AngleDefinition, MAP_NAMES } from '../data/angles';
+import { ANGLES, AngleDefinition } from '../data/angles';
 import { WEAPON_LIST, WEAPONS } from '../data/weapons';
 import { FlashPopResult } from '../engine/flash';
 import {
@@ -291,7 +291,7 @@ export class AppUI {
 
   private getPreviewAngle(): AngleDefinition {
     if (this.config.angleFilter === 'all') {
-      return ANGLES.find((a) => a.id === 'ascent-a-main') ?? ANGLES[0];
+      return ANGLES.find((a) => a.id === 'mid-wall-left') ?? ANGLES[0];
     }
     if (
       this.config.angleFilter === 'close' ||
@@ -300,10 +300,6 @@ export class AppUI {
       this.config.angleFilter === 'elevated'
     ) {
       return ANGLES.find((a) => a.rangeCategory === this.config.angleFilter) ?? ANGLES[0];
-    }
-    if (this.config.angleFilter.startsWith('map:')) {
-      const mapName = this.config.angleFilter.slice(4);
-      return ANGLES.find((a) => a.mapName === mapName) ?? ANGLES[0];
     }
     return ANGLES.find((a) => a.id === this.config.angleFilter) ?? ANGLES[0];
   }
@@ -398,18 +394,12 @@ export class AppUI {
     const elevCount = ANGLES.filter((a) => a.rangeCategory === 'elevated').length;
 
     const angleOptions = `
-      <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length} · ${MAP_NAMES.length} maps)</option>
+      <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length})</option>
       <optgroup label="By Range">
-        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close (${closeCount} · 11–15m)</option>
-        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid (${midCount} · 18–25m)</option>
-        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far (${farCount} · 30–38m)</option>
-        <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated (${elevCount})</option>
-      </optgroup>
-      <optgroup label="By Map">
-        ${MAP_NAMES.map((m) => {
-          const count = ANGLES.filter((a) => a.mapName === m).length;
-          return `<option value="map:${m}" ${this.config.angleFilter === `map:${m}` ? 'selected' : ''}>${m} (${count})</option>`;
-        }).join('')}
+        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close (${closeCount} · 10–14m)</option>
+        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid (${midCount} · 20–23m)</option>
+        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far (${farCount} · 34–40m)</option>
+        <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated (${elevCount} · Up & Down)</option>
       </optgroup>
       <optgroup label="Specific Angle">
         ${ANGLES.map(

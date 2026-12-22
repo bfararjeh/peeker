@@ -47,7 +47,7 @@ export class FlashController {
 
   constructor() {
     this.coreMat = new THREE.MeshBasicMaterial({
-      color: 0xfff6cc,
+      color: 0xe6f9ff,
       transparent: true,
       opacity: 1,
     });
@@ -56,9 +56,9 @@ export class FlashController {
     this.group.add(this.coreMesh);
 
     this.ringMat = new THREE.MeshBasicMaterial({
-      color: 0xffb838,
+      color: 0x38b6ff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
       side: THREE.DoubleSide,
     });
     this.ringMesh = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 28), this.ringMat);
@@ -66,7 +66,7 @@ export class FlashController {
     this.group.add(this.ringMesh);
 
     this.burstMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+      color: 0xd9f5ff,
       transparent: true,
       opacity: 0,
     });
@@ -74,7 +74,7 @@ export class FlashController {
     this.burstMesh.visible = false;
     this.group.add(this.burstMesh);
 
-    this.flashLight = new THREE.PointLight(0xffe08a, 0, 14);
+    this.flashLight = new THREE.PointLight(0x4cc9ff, 0, 14);
     this.group.add(this.flashLight);
   }
 
@@ -119,34 +119,29 @@ export class FlashController {
     const wallFrontZ = -(angle.cornerWallZ - built.wallDepth);
     const enemyY = angle.enemyFloorY;
 
+    // Unified blue flash visual across all 3 types
+    this.coreMat.color.setHex(0xe6f9ff);
+    this.ringMat.color.setHex(0x38b6ff);
+
     if (type === 'around') {
-      // Appears just around the corner edge at eye/upper-chest height
       this.popPos.set(
         built.grazeX + angle.peekDir * (0.55 + Math.random() * 0.65),
         enemyY + 1.65 + Math.random() * 0.55,
         wallFrontZ + 0.45
       );
-      this.coreMat.color.setHex(0xfff3b0);
-      this.ringMat.color.setHex(0xffa733);
     } else if (type === 'over') {
-      // Appears cleanly above the top edge of the corner wall
       const wallTopY = enemyY + angle.wallHeight;
       this.popPos.set(
         angle.cornerWallX - angle.peekDir * (0.2 + Math.random() * 0.9) + angle.peekDir * 0.5,
         wallTopY + 0.55 + Math.random() * 0.45,
         wallFrontZ + 0.7
       );
-      this.coreMat.color.setHex(0xd6f8ff);
-      this.ringMat.color.setHex(0x52d6ff);
     } else {
-      // Appears directly on the player-facing surface of the occluding wall (through-wall flash)
       this.popPos.set(
         angle.cornerWallX - angle.peekDir * (0.65 + Math.random() * 0.95),
         enemyY + 1.55 + Math.random() * 0.65,
         wallFrontZ + 0.08
       );
-      this.coreMat.color.setHex(0xffc057);
-      this.ringMat.color.setHex(0xff5e1a);
     }
 
     this.coreMesh.position.copy(this.popPos);

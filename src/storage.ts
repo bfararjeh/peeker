@@ -1,3 +1,4 @@
+import { ANGLES } from './data/angles';
 import { PersonalBest, SessionConfig, UserSettings } from './types';
 
 const SETTINGS_KEY = 'peeker_settings_v2';
@@ -76,6 +77,14 @@ export function loadSessionConfig(): SessionConfig {
       parsed.weaponId !== 'operator'
     ) {
       parsed.weaponId = 'vandal';
+    }
+    const validRanges = new Set(['all', 'close', 'mid', 'far', 'elevated']);
+    if (
+      parsed.angleFilter &&
+      !validRanges.has(parsed.angleFilter) &&
+      !ANGLES.some((a) => a.id === parsed.angleFilter)
+    ) {
+      parsed.angleFilter = 'all';
     }
     return { ...DEFAULT_CONFIG, ...(parsed as Partial<SessionConfig>) };
   } catch {

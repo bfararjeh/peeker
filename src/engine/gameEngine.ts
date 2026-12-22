@@ -352,11 +352,6 @@ export class PeekerGameEngine {
     if (filter === 'close' || filter === 'mid' || filter === 'far' || filter === 'elevated') {
       return ANGLES.filter((a) => a.rangeCategory === filter);
     }
-    if (filter.startsWith('map:')) {
-      const mapName = filter.slice(4);
-      const byMap = ANGLES.filter((a) => a.mapName === mapName);
-      return byMap.length > 0 ? byMap : ANGLES;
-    }
     const exact = ANGLES.find((a) => a.id === filter);
     return exact ? [exact] : ANGLES;
   }
