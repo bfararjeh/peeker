@@ -151,6 +151,7 @@ export class PeekerGameEngine {
   private reloadTimer = 0;
   private zoomIndex = 0;
   private mouseDownLeft = false;
+  private mouseDownRight = false;
   private isPointerLocked = false;
 
   private menuOrbitTime = 0;
@@ -276,6 +277,7 @@ export class PeekerGameEngine {
 
   public returnToMenu(): void {
     this.mouseDownLeft = false;
+    this.mouseDownRight = false;
     this.zoomIndex = 0;
     this.fovPunchDeg = 0;
     this.flash.reset();
@@ -434,6 +436,7 @@ export class PeekerGameEngine {
     this.fireCooldown = 0;
     this.zoomIndex = 0;
     this.mouseDownLeft = false;
+    this.mouseDownRight = false;
     this.applyCameraFov();
 
     this.enemyHp = this.settings.enemyHp;
@@ -525,6 +528,11 @@ export class PeekerGameEngine {
       (this.phase === 'holding' || this.phase === 'active' || this.phase === 'round_end')
     ) {
       this.mouseDownLeft = false;
+      this.mouseDownRight = false;
+      if (this.zoomIndex > 0) {
+        this.zoomIndex = 0;
+        this.applyCameraFov();
+      }
       this.phaseBeforePause = this.phase;
       this.phase = 'paused';
       this.callbacks.onPauseChange(true);
@@ -568,13 +576,17 @@ export class PeekerGameEngine {
       this.mouseDownLeft = true;
       this.tryFire();
     } else if (e.button === 2) {
-      this.toggleZoom();
+      this.mouseDownRight = true;
+      this.setZoom(true);
     }
   };
 
   private onMouseUp = (e: MouseEvent): void => {
     if (e.button === 0) {
       this.mouseDownLeft = false;
+    } else if (e.button === 2) {
+      this.mouseDownRight = false;
+      this.setZoom(false);
     }
   };
 
@@ -587,13 +599,25 @@ export class PeekerGameEngine {
     }
   };
 
-  private toggleZoom(): void {
+  private setZoom(active: boolean): void {
     const weapon = this.getWeapon();
-    if (weapon.zoomLevels.length === 0 || this.isReloading) return;
-    this.zoomIndex = (this.zoomIndex + 1) % (weapon.zoomLevels.length + 1);
-    this.applyCameraFov();
-    this.sound.playScopeToggle(this.zoomIndex > 0);
-    this.emitHud();
+    if (weapon.zoomLevels.length === 0) return;
+
+    if (active) {
+      if (this.isReloading) return;
+      if (weapon.isSniperScope && this.fireCooldown > 0) return;
+      if (this.zoomIndex === 1) return;
+      this.zoomIndex = 1;
+      this.applyCameraFov();
+      this.sound.playScopeToggle(true);
+      this.emitHud();
+    } else {
+      if (this.zoomIndex === 0) return;
+      this.zoomIndex = 0;
+      this.applyCameraFov();
+      this.sound.playScopeToggle(false);
+      this.emitHud();
+    }
   }
 
   private startReload(): void {
@@ -883,6 +907,16 @@ export class PeekerGameEngine {
     if (this.fireCooldown > 0) {
       this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     }
+    // Hold-to-ADS: auto re-scope once Operator bolt cycle or reload finishes while RMB is held
+    if (
+      this.mouseDownRight &&
+      this.zoomIndex === 0 &&
+      !this.isReloading &&
+      (!weapon.isSniperScope || this.fireCooldown <= 0) &&
+      weapon.zoomLevels.length > 0
+    ) {
+      this.setZoom(true);
+    }
     if (this.mouseDownLeft && weapon.automatic && this.fireCooldown <= 0 && !this.isReloading) {
       if (this.phase === 'holding' || this.phase === 'active') {
         this.tryFire();
@@ -1005,6 +1039,7 @@ export class PeekerGameEngine {
   private finishSession(): void {
     this.phase = 'summary';
     this.mouseDownLeft = false;
+    this.mouseDownRight = false;
     this.zoomIndex = 0;
     this.fovPunchDeg = 0;
     this.flash.reset();

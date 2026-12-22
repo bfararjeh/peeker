@@ -86,7 +86,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     reloadSeconds: 3.7,
     hipSpreadDeg: 4.8,
     adsSpreadDeg: 0.0,
-    zoomLevels: [2.5, 5.0],
+    zoomLevels: [2.5],
     isSniperScope: true,
     verticalBulletCurveDeg: [0.0, 2.2],
     maxBulletPitchDeg: 2.2,
@@ -100,7 +100,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     maxBloomDeg: 4.8,
     fovPunchDeg: 1.35,
     damageBands: [{ maxMeters: Infinity, head: 255, body: 150, leg: 120 }],
-    summary: '255 HS · 0.6 rps · 2.5x / 5x',
+    summary: '255 HS · 0.6 rps · 2.5x',
   },
 };
 
