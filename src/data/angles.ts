@@ -36,7 +36,7 @@ export interface AngleDefinition {
   description: string;
 }
 
-// Clean flat-shaded architectural greybox palettes (zero noisy textures, maximum orb contrast)
+// Clean flat-shaded greybox palettes (distinct per Valorant map, high target contrast)
 const ASCENT_THEME = {
   skyColor: 0x2a3542,
   fogColor: 0x2a3542,
@@ -149,8 +149,72 @@ const LOTUS_THEME = {
   crateHex: '#4a5752',
 };
 
+const PEARL_THEME = {
+  skyColor: 0x253445,
+  fogColor: 0x253445,
+  fogNear: 46,
+  fogFar: 120,
+  sunColor: 0xfff0e0,
+  sunIntensity: 1.2,
+  ambientColor: 0x92a8bf,
+  ambientIntensity: 0.8,
+  wallHex: '#a39d9b',
+  trimHex: '#6b676e',
+  backWallHex: '#807c82',
+  floorHex: '#5c606b',
+  crateHex: '#4a5566',
+};
+
+const FRACTURE_THEME = {
+  skyColor: 0x332f2c,
+  fogColor: 0x332f2c,
+  fogNear: 42,
+  fogFar: 112,
+  sunColor: 0xffecd2,
+  sunIntensity: 1.22,
+  ambientColor: 0xa99f94,
+  ambientIntensity: 0.78,
+  wallHex: '#a69889',
+  trimHex: '#71665b',
+  backWallHex: '#85786c',
+  floorHex: '#635c55',
+  crateHex: '#4f5956',
+};
+
+const SUNSET_THEME = {
+  skyColor: 0x362d38,
+  fogColor: 0x362d38,
+  fogNear: 42,
+  fogFar: 114,
+  sunColor: 0xffe6d4,
+  sunIntensity: 1.22,
+  ambientColor: 0xab9ca8,
+  ambientIntensity: 0.78,
+  wallHex: '#a89ba0',
+  trimHex: '#72666d',
+  backWallHex: '#877a82',
+  floorHex: '#645c63',
+  crateHex: '#4e525e',
+};
+
+const ABYSS_THEME = {
+  skyColor: 0x1e2630,
+  fogColor: 0x1e2630,
+  fogNear: 42,
+  fogFar: 115,
+  sunColor: 0xe6effa,
+  sunIntensity: 1.15,
+  ambientColor: 0x8394a8,
+  ambientIntensity: 0.82,
+  wallHex: '#8a949e',
+  trimHex: '#56606b',
+  backWallHex: '#6c7682',
+  floorHex: '#505863',
+  crateHex: '#3f4954',
+};
+
 export const ANGLES: AngleDefinition[] = [
-  // === CLOSE (4) — Realistic Valorant close hold distances (12-15m) ===
+  // === CLOSE (5) — 12m to 15.5m ===
   {
     id: 'bind-hookah',
     mapName: 'Bind',
@@ -188,6 +252,25 @@ export const ANGLES: AngleDefinition[] = [
     openSkyChoke: false,
     theme: HAVEN_THEME,
     description: 'Close A Short corridor duel at 13.5m. Snappy left-to-right swing.',
+  },
+  {
+    id: 'sunset-b-boba',
+    mapName: 'Sunset',
+    name: 'B Main Boba',
+    rangeCategory: 'close',
+    distanceMeters: 14,
+    peekDir: -1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: 0.85,
+    cornerWallZ: 13.15,
+    enemyPathZ: 14.0,
+    maxWideDistance: 2.7,
+    wallHeight: 3.7,
+    corridorHalfWidth: 3.2,
+    openSkyChoke: true,
+    theme: SUNSET_THEME,
+    description: 'Tight Sunset B Main choke hold from Boba at 14m. High-pressure right-side swing.',
   },
   {
     id: 'ascent-b-main',
@@ -228,7 +311,7 @@ export const ANGLES: AngleDefinition[] = [
     description: 'Holding A Short outside Lamps at 15.5m. Clean close-mid left-side swing.',
   },
 
-  // === MID (4) — Realistic Valorant mid hold distances (18-25m) ===
+  // === MID (8) — 18m to 25m ===
   {
     id: 'haven-garage',
     mapName: 'Haven',
@@ -249,6 +332,25 @@ export const ANGLES: AngleDefinition[] = [
     description: 'Doorway hold from C Link toward Garage grass at 18m. Right-to-left swing.',
   },
   {
+    id: 'pearl-mid-art',
+    mapName: 'Pearl',
+    name: 'Mid Art to Plaza',
+    rangeCategory: 'mid',
+    distanceMeters: 19,
+    peekDir: -1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: 0.95,
+    cornerWallZ: 18.1,
+    enemyPathZ: 19.0,
+    maxWideDistance: 2.9,
+    wallHeight: 3.8,
+    corridorHalfWidth: 3.5,
+    openSkyChoke: true,
+    theme: PEARL_THEME,
+    description: 'Classic Pearl Art doorway hold toward Mid Plaza at 19m.',
+  },
+  {
     id: 'ascent-a-main',
     mapName: 'Ascent',
     name: 'A Main',
@@ -260,12 +362,50 @@ export const ANGLES: AngleDefinition[] = [
     cornerWallX: -1.0,
     cornerWallZ: 19.1,
     enemyPathZ: 20.0,
-    maxWideDistance: 3.1,
+    maxWideDistance: 3.0,
     wallHeight: 3.9,
     corridorHalfWidth: 3.7,
     openSkyChoke: true,
     theme: ASCENT_THEME,
     description: 'Benchmark Ascent A Main choke from site at 20m.',
+  },
+  {
+    id: 'abyss-a-bridge',
+    mapName: 'Abyss',
+    name: 'A Main Bridge',
+    rangeCategory: 'mid',
+    distanceMeters: 20,
+    peekDir: 1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: -1.05,
+    cornerWallZ: 19.1,
+    enemyPathZ: 20.0,
+    maxWideDistance: 2.9,
+    wallHeight: 3.9,
+    corridorHalfWidth: 3.6,
+    openSkyChoke: true,
+    theme: ABYSS_THEME,
+    description: 'Abyss A Main choke across the bridge at 20m. Clean mid-range left swing.',
+  },
+  {
+    id: 'fracture-b-arcade',
+    mapName: 'Fracture',
+    name: 'B Arcade to Tower',
+    rangeCategory: 'mid',
+    distanceMeters: 21,
+    peekDir: -1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: 1.0,
+    cornerWallZ: 20.1,
+    enemyPathZ: 21.0,
+    maxWideDistance: 3.0,
+    wallHeight: 3.8,
+    corridorHalfWidth: 3.6,
+    openSkyChoke: true,
+    theme: FRACTURE_THEME,
+    description: 'Holding B Arcade exit from Generator/Site at 21m.',
   },
   {
     id: 'lotus-a-rubble',
@@ -279,12 +419,31 @@ export const ANGLES: AngleDefinition[] = [
     cornerWallX: 1.05,
     cornerWallZ: 21.1,
     enemyPathZ: 22.0,
-    maxWideDistance: 3.1,
+    maxWideDistance: 3.0,
     wallHeight: 4.0,
     corridorHalfWidth: 3.9,
     openSkyChoke: true,
     theme: LOTUS_THEME,
     description: 'Contested Lotus A Main fight from Stairs at 22m. Right-to-left swing.',
+  },
+  {
+    id: 'sunset-mid-tiles',
+    mapName: 'Sunset',
+    name: 'Mid Tiles to Market',
+    rangeCategory: 'mid',
+    distanceMeters: 22,
+    peekDir: 1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: -1.1,
+    cornerWallZ: 21.1,
+    enemyPathZ: 22.0,
+    maxWideDistance: 3.1,
+    wallHeight: 4.0,
+    corridorHalfWidth: 4.0,
+    openSkyChoke: true,
+    theme: SUNSET_THEME,
+    description: 'Contested Sunset Mid Top / Tiles duel from Market at 22m.',
   },
   {
     id: 'ascent-mid-catwalk',
@@ -298,7 +457,7 @@ export const ANGLES: AngleDefinition[] = [
     cornerWallX: 1.2,
     cornerWallZ: 24.1,
     enemyPathZ: 25.0,
-    maxWideDistance: 3.2,
+    maxWideDistance: 3.1,
     wallHeight: 4.0,
     corridorHalfWidth: 4.2,
     openSkyChoke: true,
@@ -306,7 +465,45 @@ export const ANGLES: AngleDefinition[] = [
     description: 'Mid courtyard duel from Market at 25m across Mid Bottom.',
   },
 
-  // === FAR (3) ===
+  // === FAR (6) — 30m to 38m ===
+  {
+    id: 'icebox-b-green',
+    mapName: 'Icebox',
+    name: 'B Green to Yellow',
+    rangeCategory: 'far',
+    distanceMeters: 30,
+    peekDir: -1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: 1.15,
+    cornerWallZ: 29.1,
+    enemyPathZ: 30.0,
+    maxWideDistance: 3.0,
+    wallHeight: 4.0,
+    corridorHalfWidth: 3.9,
+    openSkyChoke: true,
+    theme: ICEBOX_THEME,
+    description: 'Long Icebox B lane hold from Yellow toward B Green at 30m.',
+  },
+  {
+    id: 'abyss-mid-library',
+    mapName: 'Abyss',
+    name: 'Mid Library to Cat',
+    rangeCategory: 'far',
+    distanceMeters: 31,
+    peekDir: -1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: 1.05,
+    cornerWallZ: 30.1,
+    enemyPathZ: 31.0,
+    maxWideDistance: 2.9,
+    wallHeight: 4.0,
+    corridorHalfWidth: 3.6,
+    openSkyChoke: true,
+    theme: ABYSS_THEME,
+    description: 'Long Abyss Mid corridor duel at 31m. Tests Sheriff/Phantom falloff.',
+  },
   {
     id: 'bind-b-long',
     mapName: 'Bind',
@@ -324,7 +521,7 @@ export const ANGLES: AngleDefinition[] = [
     corridorHalfWidth: 3.7,
     openSkyChoke: true,
     theme: BIND_THEME,
-    description: 'Long alley from B Site toward Garden at 32m. Tests Sheriff/Phantom falloff.',
+    description: 'Long alley from B Site toward Garden at 32m. Classic Operator & Vandal duel.',
   },
   {
     id: 'breeze-mid-pillar',
@@ -338,12 +535,31 @@ export const ANGLES: AngleDefinition[] = [
     cornerWallX: -1.25,
     cornerWallZ: 33.0,
     enemyPathZ: 34.0,
-    maxWideDistance: 3.3,
+    maxWideDistance: 3.2,
     wallHeight: 4.2,
     corridorHalfWidth: 4.6,
     openSkyChoke: true,
     theme: BREEZE_THEME,
-    description: 'Open mid lane at 34m. Deep lane clearance for wide swings.',
+    description: 'Open Breeze mid lane at 34m. Deep clearance for long-range wide swings.',
+  },
+  {
+    id: 'pearl-b-long',
+    mapName: 'Pearl',
+    name: 'B Long Pillar',
+    rangeCategory: 'far',
+    distanceMeters: 35,
+    peekDir: 1,
+    playerFloorY: 0,
+    enemyFloorY: 0,
+    cornerWallX: -1.1,
+    cornerWallZ: 34.1,
+    enemyPathZ: 35.0,
+    maxWideDistance: 3.0,
+    wallHeight: 4.1,
+    corridorHalfWidth: 3.8,
+    openSkyChoke: true,
+    theme: PEARL_THEME,
+    description: 'Iconic Pearl B Long sightline at 35m. Tiny head silhouette tests micro-adjusts.',
   },
   {
     id: 'haven-c-long',
@@ -362,10 +578,48 @@ export const ANGLES: AngleDefinition[] = [
     corridorHalfWidth: 3.2,
     openSkyChoke: true,
     theme: HAVEN_THEME,
-    description: 'Classic 38m C Long corridor. Tiny head target demands pinpoint first-shot accuracy.',
+    description: 'Classic 38m C Long corridor. Demands pinpoint first-shot accuracy.',
   },
 
-  // === ELEVATED (3) ===
+  // === ELEVATED (5) — Vertical downward & upward holds ===
+  {
+    id: 'split-a-ramps',
+    mapName: 'Split',
+    name: 'A Main to Ramps',
+    rangeCategory: 'elevated',
+    distanceMeters: 16,
+    peekDir: 1,
+    playerFloorY: 0,
+    enemyFloorY: 1.8,
+    cornerWallX: -0.95,
+    cornerWallZ: 15.1,
+    enemyPathZ: 16.0,
+    maxWideDistance: 2.7,
+    wallHeight: 3.7,
+    corridorHalfWidth: 3.4,
+    openSkyChoke: false,
+    theme: SPLIT_THEME,
+    description: 'Upward vertical duel (+1.8m) holding Split A Ramps from A Main.',
+  },
+  {
+    id: 'fracture-a-dish',
+    mapName: 'Fracture',
+    name: 'A Drop to Dish',
+    rangeCategory: 'elevated',
+    distanceMeters: 18,
+    peekDir: 1,
+    playerFloorY: 2.4,
+    enemyFloorY: 0,
+    cornerWallX: -1.0,
+    cornerWallZ: 17.1,
+    enemyPathZ: 18.0,
+    maxWideDistance: 2.9,
+    wallHeight: 3.9,
+    corridorHalfWidth: 3.7,
+    openSkyChoke: true,
+    theme: FRACTURE_THEME,
+    description: 'Elevated downward hold (+2.4m) from A Drop overlooking Dish.',
+  },
   {
     id: 'split-b-heaven',
     mapName: 'Split',
@@ -416,7 +670,7 @@ export const ANGLES: AngleDefinition[] = [
     cornerWallX: 1.1,
     cornerWallZ: 22.1,
     enemyPathZ: 23.0,
-    maxWideDistance: 3.1,
+    maxWideDistance: 3.0,
     wallHeight: 3.8,
     corridorHalfWidth: 4.0,
     openSkyChoke: true,
@@ -424,6 +678,8 @@ export const ANGLES: AngleDefinition[] = [
     description: 'Upward vertical hold (+2.3m) onto A Belt catwalk.',
   },
 ];
+
+export const MAP_NAMES: string[] = Array.from(new Set(ANGLES.map((a) => a.mapName))).sort();
 
 export interface BuiltAngleScene {
   group: THREE.Group;
@@ -445,7 +701,6 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
   const playerEyePos = new THREE.Vector3(0, angle.playerFloorY + PLAYER_EYE_HEIGHT, 0);
   const grazeX = angle.cornerWallX * (angle.enemyPathZ / angle.cornerWallZ);
 
-  // Clean flat-shaded materials with a very faint 1m grid overlay — zero visual clutter
   const wallMat = new THREE.MeshLambertMaterial({
     map: createFaintGridTexture(theme.wallHex, 'rgba(0,0,0,0.065)', 3, 1, 4),
     flatShading: true,
@@ -492,14 +747,12 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
 
   const baseY = Math.min(angle.playerFloorY, angle.enemyFloorY);
 
-  // Ground plane (48m x 72m with 12x18 repeats of 4x4 grid = exact 1.0m squares)
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(48, 72), floorMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, baseY, -angle.enemyPathZ * 0.65);
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Elevated player balcony
   if (angle.playerFloorY > angle.enemyFloorY + 0.1) {
     const bw = angle.corridorHalfWidth * 2 + 1.2;
     addBox(bw, angle.playerFloorY, 6, 0, angle.playerFloorY / 2, 1.0, wallMat);
@@ -508,7 +761,6 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
     addBox(0.55, 3.6, 0.55, angle.corridorHalfWidth, angle.playerFloorY + 1.8, -1.8, trimMat);
   }
 
-  // Elevated enemy catwalk
   if (angle.enemyFloorY > angle.playerFloorY + 0.1) {
     const deckH = 0.34;
     addBox(
@@ -526,7 +778,6 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
     }
   }
 
-  // === PRIMARY OCCLUDING CORNER WALL ===
   const wallHeight = angle.wallHeight;
   const wallDepth = 0.85;
   const wallWidth = 12.0;
@@ -536,7 +787,6 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
 
   addBox(wallWidth, wallHeight, wallDepth, occCenterX, occCenterY, occCenterZ, wallMat, true);
 
-  // Subtle corner edge trim flush with wall edge
   const pillarW = 0.2;
   addBox(
     pillarW,
@@ -549,7 +799,6 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
     true
   );
 
-  // Clean eye-level (1.62m) crosshair reference strip on front face of corner wall
   addBox(
     wallWidth,
     0.055,
@@ -560,7 +809,6 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
     trimMat
   );
 
-  // === OPPOSITE SIDE WALL ===
   const oppositeClearance = grazeX + angle.peekDir * (angle.maxWideDistance + 0.85);
   const farSideW = 10;
   const farSideCenterX = oppositeClearance + angle.peekDir * (farSideW / 2);
@@ -574,25 +822,21 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
     wallMat
   );
 
-  // === BACKDROP WALL ===
   const backdropZ = -(angle.enemyPathZ + 5.8);
   addBox(28, wallHeight + 2.6, 1.0, 0, angle.enemyFloorY + (wallHeight + 2.6) / 2, backdropZ, backWallMat);
 
-  // Overhead doorway lintel on indoor chokes
   if (!angle.openSkyChoke) {
     const lintelHeight = 1.1;
     const lintelY = angle.enemyFloorY + wallHeight + lintelHeight * 0.4;
     addBox(12, lintelHeight, wallDepth + 0.2, 0, lintelY, occCenterZ, trimMat);
   }
 
-  // === CORRIDOR SIDE WALLS ===
   const corridorLen = Math.max(6, angle.cornerWallZ - 1.5);
   const corridorMidZ = -(corridorLen / 2 + 0.8);
   const cw = angle.corridorHalfWidth;
   addBox(1.0, wallHeight + 1.4, corridorLen, -cw - 0.5, baseY + (wallHeight + 1.4) / 2, corridorMidZ, wallMat);
   addBox(1.0, wallHeight + 1.4, corridorLen, cw + 0.5, baseY + (wallHeight + 1.4) / 2, corridorMidZ, wallMat);
 
-  // === CLEAN FLAT-SHADED COVER BOXES (Scale reference, out of sightline) ===
   const crateSize = 1.28;
   const bgCrateX = grazeX + angle.peekDir * (angle.maxWideDistance + 0.35);
   addBox(
