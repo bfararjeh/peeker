@@ -18,6 +18,8 @@ export interface AngleDefinition {
   wallHeight: number;
   corridorHalfWidth: number;
   openSkyChoke: boolean;
+  /** Optional custom architectural layout for iconic spots like Haven A Heaven */
+  layout?: 'default' | 'haven-heaven-down' | 'haven-site-to-heaven';
   theme: {
     skyColor: number;
     fogColor: number;
@@ -581,7 +583,67 @@ export const ANGLES: AngleDefinition[] = [
     description: 'Classic 38m C Long corridor. Demands pinpoint first-shot accuracy.',
   },
 
-  // === ELEVATED (5) — Vertical downward & upward holds ===
+  // === ELEVATED (8) — Vertical downward & upward holds ===
+  {
+    id: 'haven-a-heaven-long',
+    mapName: 'Haven',
+    name: 'A Heaven to Long',
+    rangeCategory: 'elevated',
+    distanceMeters: 28,
+    peekDir: -1,
+    playerFloorY: 3.4,
+    enemyFloorY: 0,
+    cornerWallX: 1.25,
+    cornerWallZ: 27.0,
+    enemyPathZ: 28.0,
+    maxWideDistance: 2.9,
+    wallHeight: 4.1,
+    corridorHalfWidth: 4.2,
+    openSkyChoke: true,
+    layout: 'haven-heaven-down',
+    theme: HAVEN_THEME,
+    description: 'Holding A Long entrance down from Haven A Heaven window (+3.4m).',
+  },
+  {
+    id: 'haven-a-heaven-short',
+    mapName: 'Haven',
+    name: 'A Heaven to Short',
+    rangeCategory: 'elevated',
+    distanceMeters: 19,
+    peekDir: 1,
+    playerFloorY: 3.4,
+    enemyFloorY: 0,
+    cornerWallX: -1.1,
+    cornerWallZ: 18.1,
+    enemyPathZ: 19.0,
+    maxWideDistance: 2.8,
+    wallHeight: 3.8,
+    corridorHalfWidth: 3.8,
+    openSkyChoke: false,
+    layout: 'haven-heaven-down',
+    theme: HAVEN_THEME,
+    description: 'Holding A Short exit down from Haven A Heaven window (+3.4m).',
+  },
+  {
+    id: 'haven-a-site-to-heaven',
+    mapName: 'Haven',
+    name: 'A Site to Heaven',
+    rangeCategory: 'elevated',
+    distanceMeters: 16,
+    peekDir: 1,
+    playerFloorY: 0,
+    enemyFloorY: 3.4,
+    cornerWallX: -1.15,
+    cornerWallZ: 15.2,
+    enemyPathZ: 16.0,
+    maxWideDistance: 2.35,
+    wallHeight: 2.9,
+    corridorHalfWidth: 4.2,
+    openSkyChoke: false,
+    layout: 'haven-site-to-heaven',
+    theme: HAVEN_THEME,
+    description: 'Holding up at Haven A Heaven window (+3.4m) from A Site.',
+  },
   {
     id: 'split-a-ramps',
     mapName: 'Split',
@@ -753,28 +815,55 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
   ground.receiveShadow = true;
   group.add(ground);
 
+  // Elevated player balcony / Haven A Heaven window frame
   if (angle.playerFloorY > angle.enemyFloorY + 0.1) {
     const bw = angle.corridorHalfWidth * 2 + 1.2;
     addBox(bw, angle.playerFloorY, 6, 0, angle.playerFloorY / 2, 1.0, wallMat);
-    addBox(bw, 0.78, 0.28, 0, angle.playerFloorY + 0.39, -1.85, trimMat);
-    addBox(0.55, 3.6, 0.55, -angle.corridorHalfWidth, angle.playerFloorY + 1.8, -1.8, trimMat);
-    addBox(0.55, 3.6, 0.55, angle.corridorHalfWidth, angle.playerFloorY + 1.8, -1.8, trimMat);
+    if (angle.layout === 'haven-heaven-down') {
+      // Haven A Heaven iconic wooden/stone window sill, side window jambs, and top header
+      addBox(bw, 0.88, 0.34, 0, angle.playerFloorY + 0.44, -1.75, trimMat);
+      addBox(2.2, 3.4, 0.42, -2.9, angle.playerFloorY + 1.7, -1.75, wallMat);
+      addBox(2.2, 3.4, 0.42, 2.9, angle.playerFloorY + 1.7, -1.75, wallMat);
+      addBox(bw, 0.9, 0.42, 0, angle.playerFloorY + 3.15, -1.75, trimMat);
+      // A Site central double-stack box below in the foreground (stays clear of sightline!)
+      addBox(2.2, 2.0, 2.2, -angle.peekDir * 2.4, 1.0, -9.5, crateMat);
+    } else {
+      addBox(bw, 0.78, 0.28, 0, angle.playerFloorY + 0.39, -1.85, trimMat);
+      addBox(0.55, 3.6, 0.55, -angle.corridorHalfWidth, angle.playerFloorY + 1.8, -1.8, trimMat);
+      addBox(0.55, 3.6, 0.55, angle.corridorHalfWidth, angle.playerFloorY + 1.8, -1.8, trimMat);
+    }
   }
 
   if (angle.enemyFloorY > angle.playerFloorY + 0.1) {
-    const deckH = 0.34;
-    addBox(
-      18,
-      deckH,
-      4.2,
-      0,
-      angle.enemyFloorY - deckH / 2,
-      -angle.enemyPathZ - 0.5,
-      trimMat,
-      true
-    );
-    for (const px of [-4.2, -1.2, 1.8, 4.8]) {
-      addBox(0.38, angle.enemyFloorY, 0.38, px, angle.enemyFloorY / 2, -angle.enemyPathZ + 1.1, trimMat);
+    if (angle.layout === 'haven-site-to-heaven') {
+      // Haven A Heaven elevated room + Hell underneath + window sill (0.85m high so upper body/orb clears cleanly!)
+      const heavenFloorY = angle.enemyFloorY;
+      // Hell ceiling / Heaven floor slab
+      addBox(12, 0.38, 5.2, 0, heavenFloorY - 0.19, -angle.enemyPathZ - 0.9, trimMat, true);
+      // Hell dark recess walls flanking underneath
+      addBox(4.2, heavenFloorY, 4.6, -4.4, heavenFloorY / 2, -angle.enemyPathZ - 0.6, wallMat);
+      addBox(4.2, heavenFloorY, 4.6, 4.4, heavenFloorY / 2, -angle.enemyPathZ - 0.6, wallMat);
+      // Low Heaven window sill along the front edge (0.82m above Heaven floor, well below 1.62m head orb!)
+      addBox(8.5, 0.82, 0.32, 0, heavenFloorY + 0.41, -(angle.cornerWallZ - 0.42), trimMat, true);
+      // Heaven ceiling lintel framing the window top
+      addBox(12, 1.2, 1.4, 0, heavenFloorY + angle.wallHeight + 0.4, -(angle.cornerWallZ - 0.3), trimMat);
+      // A Site foreground box to the side for scale
+      addBox(2.0, 1.9, 2.0, -3.1, 0.95, -6.5, crateMat);
+    } else {
+      const deckH = 0.34;
+      addBox(
+        18,
+        deckH,
+        4.2,
+        0,
+        angle.enemyFloorY - deckH / 2,
+        -angle.enemyPathZ - 0.5,
+        trimMat,
+        true
+      );
+      for (const px of [-4.2, -1.2, 1.8, 4.8]) {
+        addBox(0.38, angle.enemyFloorY, 0.38, px, angle.enemyFloorY / 2, -angle.enemyPathZ + 1.1, trimMat);
+      }
     }
   }
 
