@@ -287,31 +287,15 @@ export class PeekerGameEngine {
   public requestPointerLock(): void {
     try {
       if (document.pointerLockElement !== this.canvas) {
-        // Request unadjusted raw mouse input (matches Valorant RawInputBuffer, bypassing OS accel!)
-        const canvasWithOpts = this.canvas as HTMLCanvasElement & {
-          requestPointerLock: (options?: { unadjustedMovement?: boolean }) => Promise<void> | void;
-        };
-        const res = canvasWithOpts.requestPointerLock({ unadjustedMovement: true });
+        const res = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
         if (res && typeof res.catch === 'function') {
           res.catch(() => {
-            // Fallback for browsers that don't support unadjustedMovement
-            try {
-              const fallback = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-              if (fallback && typeof fallback.catch === 'function') {
-                fallback.catch(() => {});
-              }
-            } catch {
-              // Ignore
-            }
+            // Ignore pointer lock rejection in restricted/unfocused contexts
           });
         }
       }
     } catch {
-      try {
-        this.canvas.requestPointerLock();
-      } catch {
-        // Ignore pointer lock rejection
-      }
+      // Ignore pointer lock rejection
     }
   }
 
