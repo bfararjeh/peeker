@@ -859,19 +859,28 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
   ground.receiveShadow = true;
   group.add(ground);
 
+  const wallFrontZ = -(angle.cornerWallZ - wallDepth);
+
   // === PRIMARY OCCLUDING CORNER (Freestanding pillar vs wall depending on layout!) ===
-  const occWidth = layout === 'center-pillar' ? 3.2 : layout === 'open-courtyard' || layout === 'angled-site' ? 6.8 : 11.0;
+  const occWidth =
+    layout === 'center-pillar'
+      ? 3.2
+      : layout === 'open-courtyard' || layout === 'angled-site'
+        ? 6.8
+        : layout === 'haven-site-to-heaven'
+          ? 5.0
+          : 11.0;
   const occCenterX = angle.cornerWallX - angle.peekDir * (occWidth / 2);
   addBox(occWidth, wallHeight, wallDepth, occCenterX, occCenterY, occCenterZ, wallMat, true);
 
-  // Clean eye-level reference line on corner face
+  // Clean eye-level reference strip proud of front wall face (zero Z-fighting at long distance)
   addBox(
-    occWidth,
+    occWidth - 0.04,
     0.045,
-    0.025,
+    0.04,
     occCenterX,
     angle.enemyFloorY + 1.62,
-    -(angle.cornerWallZ - wallDepth) + 0.015,
+    wallFrontZ + 0.028,
     trimMat
   );
 
@@ -881,100 +890,127 @@ export function buildAngleScene(angle: AngleDefinition): BuiltAngleScene {
     addBox(platW, angle.playerFloorY, 6, 0, angle.playerFloorY / 2, 1.0, trimMat);
 
     if (layout === 'haven-heaven-down') {
-      // Haven A Heaven window frame + foreground A Site block
-      addBox(platW, 0.88, 0.34, 0, angle.playerFloorY + 0.44, -1.75, trimMat);
-      addBox(2.2, 3.4, 0.42, -2.9, angle.playerFloorY + 1.7, -1.75, wallMat);
-      addBox(2.2, 3.4, 0.42, 2.9, angle.playerFloorY + 1.7, -1.75, wallMat);
-      addBox(platW, 0.9, 0.42, 0, angle.playerFloorY + 3.15, -1.75, trimMat);
+      // Haven A Heaven window frame — stacked cleanly with zero overlapping volumes!
+      const sillH = 0.88;
+      const jambH = 1.84;
+      const headerH = 0.88;
+      const frameZ = -1.75;
+      addBox(platW, sillH, 0.36, 0, angle.playerFloorY + sillH / 2, frameZ, trimMat);
+      addBox(3.2, jambH, 0.42, -3.4, angle.playerFloorY + sillH + jambH / 2, frameZ, wallMat);
+      addBox(3.2, jambH, 0.42, 3.4, angle.playerFloorY + sillH + jambH / 2, frameZ, wallMat);
+      addBox(platW, headerH, 0.42, 0, angle.playerFloorY + sillH + jambH + headerH / 2, frameZ, trimMat);
       addBox(2.2, 2.0, 2.2, -angle.peekDir * 2.5, 1.0, -9.5, crateMat);
     } else if (layout === 'high-overlook') {
-      // Open rooftop / tower lip (very low curb so steep downward sightlines stay 100% unobstructed!)
       addBox(platW, 0.36, 0.26, 0, angle.playerFloorY + 0.18, -1.85, wallMat);
-      // Open-air plaza cover blocks scattered out of sightline below
       addBox(2.1, 1.6, 2.1, -angle.peekDir * 4.8, 0.8, -angle.enemyPathZ * 0.45, crateMat);
       addBox(1.8, 2.4, 1.8, angle.peekDir * 5.2, 1.2, -angle.enemyPathZ * 0.6, wallMat);
     }
   }
 
-  // === ENEMY ELEVATED DECK / CATWALK / TERRACE (Low Pit / Haven Site to Heaven / Terraced Steps) ===
+  // === ENEMY ELEVATED DECK / CATWALK / TERRACE (Zero coplanar overlaps!) ===
   if (angle.enemyFloorY > angle.playerFloorY + 0.1) {
     if (layout === 'haven-site-to-heaven') {
       const heavenY = angle.enemyFloorY;
-      addBox(11, 0.38, 5.2, 0, heavenY - 0.19, -angle.enemyPathZ - 0.9, trimMat, true);
-      addBox(4.0, heavenY, 4.6, -4.4, heavenY / 2, -angle.enemyPathZ - 0.6, wallMat);
-      addBox(4.0, heavenY, 4.6, 4.4, heavenY / 2, -angle.enemyPathZ - 0.6, wallMat);
-      addBox(8.5, 0.82, 0.32, 0, heavenY + 0.41, -(angle.cornerWallZ - 0.42), trimMat, true);
-      addBox(11, 1.2, 1.4, 0, heavenY + wallHeight + 0.4, -(angle.cornerWallZ - 0.3), trimMat);
+      const slabH = 0.38;
+      const hellWallH = heavenY - slabH;
+      // Floor slab sits cleanly on top of Hell walls
+      addBox(11.6, slabH, 5.2, 0, heavenY - slabH / 2, -angle.enemyPathZ - 0.9, trimMat, true);
+      // Hell flanking walls terminate flush at underside of slab
+      addBox(3.6, hellWallH, 4.6, -4.0, hellWallH / 2, -angle.enemyPathZ - 0.6, wallMat);
+      addBox(3.6, hellWallH, 4.6, 4.0, hellWallH / 2, -angle.enemyPathZ - 0.6, wallMat);
+      // Window sill sits strictly inside the open window gap (never intersecting occluding wall!)
+      const oppX = grazeX + angle.peekDir * (angle.maxWideDistance + 0.95);
+      const gapW = Math.abs(oppX - angle.cornerWallX);
+      const gapCenterX = (angle.cornerWallX + oppX) / 2;
+      addBox(gapW, 0.82, 0.36, gapCenterX, heavenY + 0.41, wallFrontZ + 0.22, trimMat, true);
+      // Ceiling lintel sits cleanly ABOVE occluding wall top (no Y overlap!)
+      const lintelH = 1.1;
+      addBox(12.2, lintelH, 1.2, 0, heavenY + wallHeight + lintelH / 2, occCenterZ, trimMat);
       addBox(2.0, 1.9, 2.0, -3.2, 0.95, -6.5, crateMat);
     } else if (layout === 'low-pit') {
-      // Elevated open-air catwalk / high ledge spanning across open arena with support columns
       const deckH = 0.34;
+      const colH = angle.enemyFloorY - deckH;
       addBox(18, deckH, 4.2, 0, angle.enemyFloorY - deckH / 2, -angle.enemyPathZ - 0.5, trimMat, true);
+      // Columns terminate flush at underside of catwalk deck (zero Z-fighting!)
       for (const px of [-6.0, -2.0, 2.4, 6.2]) {
-        addBox(0.42, angle.enemyFloorY, 0.42, px, angle.enemyFloorY / 2, -angle.enemyPathZ + 1.1, trimMat);
+        addBox(0.42, colH, 0.42, px, colH / 2, -angle.enemyPathZ + 1.1, trimMat);
       }
-      // Flanking low arena blocks to ground the pit without creating a hallway
       addBox(2.4, 1.4, 2.4, -5.8, 0.7, -angle.enemyPathZ * 0.42, crateMat);
       addBox(2.0, 1.8, 2.6, 6.0, 0.9, -angle.enemyPathZ * 0.52, crateMat);
     } else if (layout === 'terraced-steps') {
-      // Open raised terrace with clean horizontal steps leading up to the enemy's level!
+      // Exact non-overlapping stepped treads meeting the upper terrace deck flush at wallFrontZ!
       const stepCount = 4;
       const totalRise = angle.enemyFloorY - angle.playerFloorY;
-      const stepH = totalRise / stepCount;
-      const stepStartZ = -(angle.cornerWallZ - 4.4);
+      const stepH = totalRise / (stepCount + 1);
+      const treadD = 1.1;
+      const terraceFrontZ = wallFrontZ + 0.15;
       for (let i = 0; i < stepCount; i++) {
         const h = stepH * (i + 1);
-        const zCenter = stepStartZ - i * 1.1;
-        addBox(18, h, 1.15, 0, angle.playerFloorY + h / 2, zCenter, i % 2 === 0 ? floorMat : trimMat);
+        const zCenter = terraceFrontZ + (stepCount - i - 0.5) * treadD;
+        addBox(18, h, treadD - 0.01, 0, angle.playerFloorY + h / 2, zCenter, i % 2 === 0 ? floorMat : trimMat);
       }
-      // Upper terrace deck continuing behind the steps
-      addBox(24, totalRise, 10, 0, angle.playerFloorY + totalRise / 2, -(angle.enemyPathZ + 2.5), floorMat);
+      // Upper terrace deck begins cleanly behind terraceFrontZ with zero step overlap
+      const terraceD = 12;
+      addBox(
+        24,
+        totalRise,
+        terraceD,
+        0,
+        angle.playerFloorY + totalRise / 2,
+        terraceFrontZ - terraceD / 2,
+        floorMat
+      );
     }
   }
 
-  // === LAYOUT-SPECIFIC ARCHITECTURE (Stray away from box hallways!) ===
+  // === LAYOUT-SPECIFIC ARCHITECTURE (Non-overlapping clean geometry) ===
   const oppositeClearance = grazeX + angle.peekDir * (angle.maxWideDistance + 0.95);
   const backdropZ = -(angle.enemyPathZ + 7.5);
 
   if (layout === 'choke') {
-    // True tight corridor / doorway (only used on the 3 genuinely tight choke spots!)
     const farSideW = 9;
-    addBox(farSideW, wallHeight, wallDepth + 1.2, oppositeClearance + angle.peekDir * (farSideW / 2), occCenterY, -(angle.cornerWallZ - 0.1), wallMat);
+    addBox(
+      farSideW,
+      wallHeight,
+      wallDepth,
+      oppositeClearance + angle.peekDir * (farSideW / 2),
+      occCenterY,
+      occCenterZ,
+      wallMat
+    );
     addBox(24, wallHeight + 2.4, 1.0, 0, angle.enemyFloorY + (wallHeight + 2.4) / 2, backdropZ, backWallMat);
     if (!angle.openSkyChoke) {
-      addBox(12, 1.1, wallDepth + 0.2, 0, angle.enemyFloorY + wallHeight + 0.45, occCenterZ, trimMat);
+      // Lintel sits cleanly on top of wallHeight (zero vertical intersection!)
+      const lintelH = 1.1;
+      addBox(14, lintelH, wallDepth + 0.12, 0, angle.enemyFloorY + wallHeight + lintelH / 2, occCenterZ, trimMat);
     }
-    const corridorLen = Math.max(6, angle.cornerWallZ - 1.5);
-    const corridorMidZ = -(corridorLen / 2 + 0.8);
+    // Corridor side walls stop flush BEFORE wallFrontZ (zero intersection with corner wall!)
+    const corridorStartZ = -0.8;
+    const corridorEndZ = wallFrontZ + 0.02;
+    const corridorLen = Math.max(4, Math.abs(corridorEndZ - corridorStartZ));
+    const corridorMidZ = (corridorStartZ + corridorEndZ) / 2;
     const cw = angle.corridorHalfWidth;
     addBox(1.0, wallHeight + 1.2, corridorLen, -cw - 0.5, baseY + (wallHeight + 1.2) / 2, corridorMidZ, wallMat);
     addBox(1.0, wallHeight + 1.2, corridorLen, cw + 0.5, baseY + (wallHeight + 1.2) / 2, corridorMidZ, wallMat);
   } else if (layout === 'center-pillar') {
-    // Standalone freestanding pillar in a wide open arena — open sky & open flanks on BOTH sides!
-    // Distant low arena boundary wall far in the background for clean silhouette separation
     addBox(44, wallHeight + 1.0, 1.0, 0, baseY + (wallHeight + 1.0) / 2, -(angle.enemyPathZ + 11), backWallMat);
-    // Asymmetric flanking cover blocks far off to the sides (never blocking open feel)
     addBox(2.2, 1.9, 2.2, oppositeClearance + angle.peekDir * 2.4, angle.enemyFloorY + 0.95, -(angle.enemyPathZ + 2.2), crateMat);
     addBox(2.8, 2.8, 2.2, angle.cornerWallX - angle.peekDir * 6.8, angle.enemyFloorY + 1.4, -(angle.enemyPathZ - 2.5), trimMat);
     addBox(1.6, 1.3, 1.6, -angle.peekDir * 4.6, baseY + 0.65, -Math.min(7, angle.distanceMeters * 0.35), crateMat);
   } else if (layout === 'open-courtyard' || layout === 'high-overlook' || layout === 'low-pit' || layout === 'terraced-steps') {
-    // Open site / plaza: NO hallway side walls! Just distant backdrop & asymmetric architectural cover
     addBox(42, wallHeight + 1.4, 1.0, 0, angle.enemyFloorY + (wallHeight + 1.4) / 2, -(angle.enemyPathZ + 9.5), backWallMat);
-    // Standalone opposite cover block (not an endless wall) framing the far edge of the peek lane
     addBox(3.4, wallHeight * 0.72, 2.0, oppositeClearance + angle.peekDir * 1.9, angle.enemyFloorY + wallHeight * 0.36, -(angle.enemyPathZ + 0.5), trimMat);
-    // Low asymmetric site boxes
     addBox(1.5, 1.35, 1.5, oppositeClearance + angle.peekDir * 0.5, angle.enemyFloorY + 0.675, -(angle.enemyPathZ + 3.2), crateMat);
     addBox(2.2, 2.2, 1.6, -angle.peekDir * 6.5, baseY + 1.1, -(angle.cornerWallZ * 0.55), wallMat);
   } else if (layout === 'angled-site') {
-    // Non-rectangular open site with diagonal rotated walls (26 deg oblique flanks!)
     addBox(40, wallHeight + 1.4, 1.0, 0, angle.enemyFloorY + (wallHeight + 1.4) / 2, -(angle.enemyPathZ + 9.0), backWallMat);
-    addBox(8.5, wallHeight * 0.85, 0.9, oppositeClearance + angle.peekDir * 4.2, angle.enemyFloorY + wallHeight * 0.425, -(angle.enemyPathZ - 1.5), wallMat, false, -angle.peekDir * 0.44);
+    addBox(8.5, wallHeight * 0.85, 0.9, oppositeClearance + angle.peekDir * 4.4, angle.enemyFloorY + wallHeight * 0.425, -(angle.enemyPathZ - 1.5), wallMat, false, -angle.peekDir * 0.44);
     addBox(7.0, wallHeight * 0.75, 0.9, -angle.peekDir * 7.2, baseY + wallHeight * 0.375, -(angle.cornerWallZ * 0.52), trimMat, false, angle.peekDir * 0.42);
     addBox(1.6, 1.4, 1.6, oppositeClearance + angle.peekDir * 0.7, angle.enemyFloorY + 0.7, -(angle.enemyPathZ + 2.8), crateMat, false, 0.35);
   } else {
-    // Haven Heaven open site (no hallway side walls!)
+    // Haven Heaven open site (clean non-overlapping opposite wall!)
     addBox(36, wallHeight + 2.2, 1.0, 0, angle.enemyFloorY + (wallHeight + 2.2) / 2, -(angle.enemyPathZ + 8.5), backWallMat);
-    addBox(5.5, wallHeight, 1.4, oppositeClearance + angle.peekDir * 2.9, angle.enemyFloorY + wallHeight / 2, -(angle.cornerWallZ - 0.1), wallMat);
+    addBox(4.8, wallHeight, wallDepth, oppositeClearance + angle.peekDir * 2.4, angle.enemyFloorY + wallHeight / 2, occCenterZ, wallMat);
     addBox(1.5, 1.35, 1.5, oppositeClearance + angle.peekDir * 0.4, angle.enemyFloorY + 0.675, -(angle.enemyPathZ + 2.8), crateMat);
   }
 

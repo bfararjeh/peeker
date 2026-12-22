@@ -29,6 +29,7 @@ export interface CrosshairSettings {
 export interface UserSettings {
   sensitivity: number; // Exact Valorant sensitivity (0.07 deg/count * sens)
   scopedSensitivityMultiplier: number; // Focal-length scaled multiplier
+  operatorZoom: 2.5 | 5.0; // Single hold-to-scope Operator zoom level
   enemyHighlight: EnemyHighlightColor;
   enemyHp: number; // Default 150 (Full Shields)
   masterVolume: number; // 0..1

@@ -100,7 +100,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     maxBloomDeg: 4.8,
     fovPunchDeg: 1.35,
     damageBands: [{ maxMeters: Infinity, head: 255, body: 150, leg: 120 }],
-    summary: '255 HS · 0.6 rps · 2.5x',
+    summary: '255 HS · 0.6 rps · hold scope',
   },
 };
 

@@ -186,7 +186,7 @@ export class PeekerGameEngine {
     this.scene = new THREE.Scene();
 
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(this.computeBaseVfovDeg(aspect), aspect, 0.05, 160);
+    this.camera = new THREE.PerspectiveCamera(this.computeBaseVfovDeg(aspect), aspect, 0.15, 160);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
@@ -334,6 +334,7 @@ export class PeekerGameEngine {
   private getCurrentZoom(): number {
     const w = this.getWeapon();
     if (this.zoomIndex === 0 || w.zoomLevels.length === 0) return 1.0;
+    if (w.isSniperScope) return this.settings.operatorZoom;
     return w.zoomLevels[Math.min(this.zoomIndex - 1, w.zoomLevels.length - 1)];
   }
 

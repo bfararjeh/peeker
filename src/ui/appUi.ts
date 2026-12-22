@@ -485,6 +485,14 @@ export class AppUI {
       </div>
 
       <div class="config-group">
+        <div class="group-label">Operator Scope</div>
+        <div class="seg-row">
+          <button class="seg-btn ${s.operatorZoom === 2.5 ? 'selected' : ''}" data-op-zoom="2.5">2.5x</button>
+          <button class="seg-btn ${s.operatorZoom === 5.0 ? 'selected' : ''}" data-op-zoom="5">5.0x</button>
+        </div>
+      </div>
+
+      <div class="config-group">
         <div class="group-label">Target Color</div>
         <div class="swatch-row">
           <button class="swatch-btn ${s.enemyHighlight === 'red' ? 'selected' : ''}" data-highlight="red">
@@ -645,6 +653,16 @@ export class AppUI {
         saveSettings(this.settings);
         this.engine.updateSettings(this.settings);
         if (scopeVal) scopeVal.textContent = v.toFixed(2);
+      });
+
+      this.menuEl.querySelectorAll<HTMLButtonElement>('[data-op-zoom]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const z = Number(btn.dataset.opZoom) === 5 ? 5.0 : 2.5;
+          this.settings = { ...this.settings, operatorZoom: z };
+          saveSettings(this.settings);
+          this.engine.updateSettings(this.settings);
+          this.renderMenu();
+        });
       });
 
       this.menuEl.querySelectorAll<HTMLButtonElement>('[data-highlight]').forEach((btn) => {

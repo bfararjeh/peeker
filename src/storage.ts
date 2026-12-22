@@ -7,6 +7,7 @@ const BEST_KEY = 'peeker_best_v2';
 export const DEFAULT_SETTINGS: UserSettings = {
   sensitivity: 0.35,
   scopedSensitivityMultiplier: 1.0,
+  operatorZoom: 2.5,
   enemyHighlight: 'red',
   enemyHp: 150,
   masterVolume: 0.7,
