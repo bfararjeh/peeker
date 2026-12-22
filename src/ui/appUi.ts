@@ -29,7 +29,6 @@ const SWING_OPTIONS: { id: SwingPool; label: string }[] = [
   { id: 'wide-short', label: 'Wide & Short' },
   { id: 'wide', label: 'Wide Only' },
   { id: 'short', label: 'Short Only' },
-  { id: 'all-jiggle', label: '+ Jiggle' },
 ];
 
 const FLASH_OPTIONS: { id: FlashMode; label: string }[] = [
@@ -442,6 +441,17 @@ export class AppUI {
 
       <div class="config-group">
         <div class="group-label">
+          <span>Jiggle Peeks</span>
+          <span class="group-value">Occasional bait before swing</span>
+        </div>
+        <div class="seg-row">
+          <button class="seg-btn ${!this.config.jiggleEnabled ? 'selected' : ''}" data-jiggle="off">Off</button>
+          <button class="seg-btn ${this.config.jiggleEnabled ? 'selected' : ''}" data-jiggle="on">On</button>
+        </div>
+      </div>
+
+      <div class="config-group">
+        <div class="group-label">
           <span>Enemy Flashes</span>
           <span class="group-value">Over · Around · Through</span>
         </div>
@@ -586,6 +596,14 @@ export class AppUI {
       this.menuEl.querySelectorAll<HTMLButtonElement>('[data-swing]').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.config = { ...this.config, swingPool: btn.dataset.swing as SwingPool };
+          saveSessionConfig(this.config);
+          this.renderMenu();
+        });
+      });
+
+      this.menuEl.querySelectorAll<HTMLButtonElement>('[data-jiggle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.config = { ...this.config, jiggleEnabled: btn.dataset.jiggle === 'on' };
           saveSessionConfig(this.config);
           this.renderMenu();
         });

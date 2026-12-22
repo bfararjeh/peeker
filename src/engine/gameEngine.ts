@@ -448,7 +448,7 @@ export class PeekerGameEngine {
       this.holdDelaySeconds = 1.05 + Math.random() * 2.25;
     }
 
-    const swingType = pickSwingType(this.config.swingPool);
+    const swingType = pickSwingType(this.config.swingPool, this.config.jiggleEnabled);
     this.movement.reset(swingType, angle.maxWideDistance);
     this.enemyOrb.reset();
 

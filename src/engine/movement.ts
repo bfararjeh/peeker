@@ -3,17 +3,13 @@ import { SwingPool, SwingType } from '../types';
 /**
  * Exact Valorant Ground Movement Constants (128-tick verified):
  * - Rifle run speed (Vandal / Phantom / Guardian): 5.40 m/s (540 UU/s)
- * - Ground acceleration: ~30 m/s^2 (0 -> 5.40 m/s in ~0.18s, natural non-teleporty ramp)
- * - Counter-strafe / friction stop: ~52 m/s^2 (5.40 -> 0 m/s in ~0.104s)
- * - Crouch speed: 2.10 m/s
- *
- * Runway realism:
- * - Short peeks start closer behind cover (0.8–1.2m), matching real tight angle clears
- *   so they don't always rocket past the edge at full sprint.
- * - Wide swings take a deeper runway (1.7–2.2m) and cross at full 5.40 m/s Valorant rifle speed.
+ * - Ground acceleration: ~28 m/s^2 (0 -> 5.40 m/s in ~0.19s)
+ * - Counter-strafe / friction deceleration to 0: ~52 m/s^2 (5.40 -> 0 in ~0.104s)
+ * - Crouch speed: 2.10 m/s with lower crouch acceleration (~13 m/s^2), blended smoothly as crouch rises/drops
  */
 export const VALORANT_RUN_SPEED = 5.4;
-export const VALORANT_ACCEL = 30.0;
+export const VALORANT_ACCEL = 28.0;
+export const VALORANT_CROUCH_ACCEL = 13.0;
 export const VALORANT_COUNTER_STRAFE_DECEL = 52.0;
 export const VALORANT_CROUCH_SPEED = 2.1;
 
@@ -36,20 +32,14 @@ export interface EnemyMotionState {
   swingType: SwingType;
 }
 
-export function pickSwingType(pool: SwingPool): SwingType {
-  const r = Math.random();
-  switch (pool) {
-    case 'wide':
-      return 'wide';
-    case 'short':
-      return 'short';
-    case 'wide-short':
-      return r < 0.5 ? 'wide' : 'short';
-    case 'all-jiggle':
-      if (r < 0.4) return 'wide';
-      if (r < 0.8) return 'short';
-      return r < 0.92 ? 'jiggle-wide' : 'jiggle-short';
+export function pickSwingType(pool: SwingPool, jiggleEnabled: boolean): SwingType {
+  const baseWide =
+    pool === 'wide' ? true : pool === 'short' ? false : Math.random() < 0.5;
+
+  if (jiggleEnabled && Math.random() < 0.35) {
+    return baseWide ? 'jiggle-wide' : 'jiggle-short';
   }
+  return baseWide ? 'wide' : 'short';
 }
 
 function randRange(min: number, max: number): number {
@@ -97,7 +87,6 @@ export function buildPeekPlan(
   }
 
   if (swingType === 'short') {
-    // Tight angle clear: realistic shorter behind-wall runway (0.85m-1.25m) into crisp stop
     const startOffset = -randRange(0.85, 1.25);
     const shortTarget = randRange(0.55, 1.0);
     const followTarget = Math.min(clampedMaxWide, shortTarget + randRange(0.95, 1.5));
@@ -126,14 +115,17 @@ export function buildPeekPlan(
     };
   }
 
-  // Jiggle-peek bait then commit
-  const startOffset = -randRange(1.25, 1.75);
-  const baitExposure = randRange(0.18, 0.32);
-  const retreatOffset = -randRange(0.95, 1.4);
+  // Authentic Valorant jiggle-peek:
+  // Starts tight behind the corner (-0.48..-0.65m) from 0 m/s, taps out very briefly (+0.08..+0.18m)
+  // so natural acceleration keeps the bait compact and readable, pulls back just behind cover
+  // (-0.55..-0.78m), pauses briefly, then commits to the wide or short swing!
+  const startOffset = -randRange(0.48, 0.65);
+  const baitExposure = randRange(0.08, 0.18);
+  const retreatOffset = -randRange(0.55, 0.78);
   const commitTarget =
     swingType === 'jiggle-wide'
-      ? randRange(Math.min(2.05, clampedMaxWide * 0.75), clampedMaxWide)
-      : randRange(0.58, 1.0);
+      ? randRange(Math.min(2.0, clampedMaxWide * 0.74), clampedMaxWide)
+      : randRange(0.55, 0.95);
 
   return {
     startOffset,
@@ -141,13 +133,13 @@ export function buildPeekPlan(
       {
         targetOffset: baitExposure,
         speed: VALORANT_RUN_SPEED,
-        holdSeconds: 0.03,
+        holdSeconds: 0.04,
         crouchOnHold: false,
       },
       {
         targetOffset: retreatOffset,
         speed: VALORANT_RUN_SPEED,
-        holdSeconds: randRange(0.22, 0.44),
+        holdSeconds: randRange(0.28, 0.48),
         crouchOnHold: false,
       },
       {
@@ -213,8 +205,9 @@ export class EnemyMovementController {
 
     const seg = this.segments[Math.min(this.state.segmentIndex, this.segments.length - 1)];
 
+    // Authentic Valorant crouch/uncrouch transition (~0.15s)
     const targetCrouch = this.state.holding && seg.crouchOnHold ? 1 : 0;
-    const crouchRate = 8.5;
+    const crouchRate = 6.5;
     if (this.state.crouch < targetCrouch) {
       this.state.crouch = Math.min(targetCrouch, this.state.crouch + crouchRate * dt);
     } else if (this.state.crouch > targetCrouch) {
@@ -264,17 +257,30 @@ export class EnemyMovementController {
         this.state.offset += this.state.velocity * dt;
       }
     } else {
-      const maxSpeed = this.state.crouch > 0.3 ? VALORANT_CROUCH_SPEED : seg.speed;
+      // Smoothly blend max speed & acceleration with crouch state (no instant uncrouch snap!)
+      const c = this.state.crouch;
+      const maxSpeed = seg.speed * (1 - c) + VALORANT_CROUCH_SPEED * c;
+      const groundAccel = VALORANT_ACCEL * (1 - c) + VALORANT_CROUCH_ACCEL * c;
       const desiredVel = dir * maxSpeed;
-      const velDiff = desiredVel - this.state.velocity;
-      const reversing = Math.sign(this.state.velocity) !== 0 && Math.sign(this.state.velocity) !== dir;
-      const accel = reversing ? VALORANT_COUNTER_STRAFE_DECEL : VALORANT_ACCEL;
-      const maxStep = accel * dt;
 
-      if (Math.abs(velDiff) <= maxStep) {
-        this.state.velocity = desiredVel;
+      // Apply counter-strafe decel ONLY while braking down to 0, then normal groundAccel in new dir!
+      const reversing = Math.sign(this.state.velocity) !== 0 && Math.sign(this.state.velocity) !== dir;
+      if (reversing) {
+        const brakeStep = VALORANT_COUNTER_STRAFE_DECEL * dt;
+        if (Math.abs(this.state.velocity) <= brakeStep) {
+          const remainingDt = dt - Math.abs(this.state.velocity) / VALORANT_COUNTER_STRAFE_DECEL;
+          this.state.velocity = dir * Math.min(maxSpeed, groundAccel * Math.max(0, remainingDt));
+        } else {
+          this.state.velocity += dir * brakeStep;
+        }
       } else {
-        this.state.velocity += Math.sign(velDiff) * maxStep;
+        const velDiff = desiredVel - this.state.velocity;
+        const maxStep = groundAccel * dt;
+        if (Math.abs(velDiff) <= maxStep) {
+          this.state.velocity = desiredVel;
+        } else {
+          this.state.velocity += Math.sign(velDiff) * maxStep;
+        }
       }
 
       const prevOffset = this.state.offset;

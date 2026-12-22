@@ -4,7 +4,7 @@ export type AngleRangeCategory = 'close' | 'mid' | 'far' | 'elevated';
 
 export type AngleFilter = 'all' | AngleRangeCategory | string;
 
-export type SwingPool = 'wide-short' | 'wide' | 'short' | 'all-jiggle';
+export type SwingPool = 'wide-short' | 'wide' | 'short';
 
 export type SwingType = 'wide' | 'short' | 'jiggle-wide' | 'jiggle-short';
 
@@ -40,6 +40,7 @@ export interface SessionConfig {
   rounds: number;
   angleFilter: AngleFilter;
   swingPool: SwingPool;
+  jiggleEnabled: boolean;
   flashMode: FlashMode;
 }
 

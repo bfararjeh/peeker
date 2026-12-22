@@ -26,6 +26,7 @@ export const DEFAULT_CONFIG: SessionConfig = {
   rounds: 5,
   angleFilter: 'all',
   swingPool: 'wide-short',
+  jiggleEnabled: false,
   flashMode: 'sometimes',
 };
 
@@ -59,7 +60,15 @@ export function loadSessionConfig(): SessionConfig {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return { ...DEFAULT_CONFIG };
-    return { ...DEFAULT_CONFIG, ...(JSON.parse(raw) as Partial<SessionConfig>) };
+    const parsed = JSON.parse(raw) as Omit<Partial<SessionConfig>, 'swingPool'> & {
+      swingPool?: string;
+    };
+    // Migrate legacy 'all-jiggle' value cleanly if present
+    if (parsed.swingPool === 'all-jiggle') {
+      parsed.swingPool = 'wide-short';
+      parsed.jiggleEnabled = true;
+    }
+    return { ...DEFAULT_CONFIG, ...(parsed as Partial<SessionConfig>) };
   } catch {
     return { ...DEFAULT_CONFIG };
   }
