@@ -8,6 +8,10 @@ export type SwingPool = 'wide-short' | 'wide' | 'short' | 'all-jiggle';
 
 export type SwingType = 'wide' | 'short' | 'jiggle-wide' | 'jiggle-short';
 
+export type FlashMode = 'off' | 'sometimes' | 'always';
+
+export type FlashType = 'around' | 'over' | 'through';
+
 export type EnemyHighlightColor = 'red' | 'purple' | 'yellow';
 
 export type CrosshairPreset = 'classic' | 'dot' | 'plus';
@@ -19,6 +23,7 @@ export interface CrosshairSettings {
   thickness: number;
   gap: number;
   outline: boolean;
+  firingError: boolean;
 }
 
 export interface UserSettings {
@@ -35,6 +40,7 @@ export interface SessionConfig {
   rounds: number;
   angleFilter: AngleFilter;
   swingPool: SwingPool;
+  flashMode: FlashMode;
 }
 
 export interface DamageFalloffBand {
@@ -53,25 +59,31 @@ export interface WeaponSpec {
   adsFireRateMultiplier: number;
   automatic: boolean;
   reloadSeconds: number;
-  /** First-bullet spread in degrees */
+  /** First-bullet spread std-dev radius in degrees (center-weighted Gaussian) */
   hipSpreadDeg: number;
   adsSpreadDeg: number;
   /** Zoom multipliers cycled by right-click. Empty for no zoom. */
   zoomLevels: number[];
   isSniperScope: boolean;
-  /** Vertical recoil pitch kick per shot (degrees) */
+  /** Camera recoil pitch kick per shot (degrees) */
   recoilPitchDeg: number;
+  /** Additional bullet climb above crosshair during sustained spray (Valorant recoil feel!) */
+  bulletClimbRatio: number;
   /** Max accumulated recoil pitch (degrees) */
   maxRecoilPitchDeg: number;
   /** Horizontal recoil yaw amplitude after initial vertical climb (degrees) */
   recoilYawDeg: number;
   /** Number of initial shots that climb mostly vertically */
   verticalShots: number;
+  /** Delay before recoil starts recovering after last shot (seconds) */
+  recoveryDelaySec: number;
   /** Time in seconds for full recoil & spread recovery */
   recoverySeconds: number;
   /** Dynamic bloom added per shot (degrees) */
   bloomPerShotDeg: number;
   maxBloomDeg: number;
+  /** Brief FOV punch on shot (degrees) for tactile Valorant feedback */
+  fovPunchDeg: number;
   damageBands: DamageFalloffBand[];
   summary: string;
 }
@@ -96,6 +108,8 @@ export interface RoundResult {
   legShots: number;
   killedByHeadshot: boolean;
   totalDamage: number;
+  flashType: FlashType | null;
+  flashBlinded: boolean;
 }
 
 export interface SessionSummary {
@@ -105,8 +119,10 @@ export interface SessionSummary {
   medianTtkMs: number;
   bestTtkMs: number;
   avgFirstShotMs: number;
-  headshotKillRate: number; // 0..100
+  oneTapRate: number; // 0..100
   accuracy: number; // 0..100
+  flashesTotal: number;
+  flashesDodged: number;
   score: number;
   grade: 'S' | 'A' | 'B' | 'C' | 'D';
   timestamp: number;

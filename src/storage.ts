@@ -1,8 +1,8 @@
 import { PersonalBest, SessionConfig, UserSettings } from './types';
 
-const SETTINGS_KEY = 'peeker_settings_v1';
-const CONFIG_KEY = 'peeker_config_v1';
-const BEST_KEY = 'peeker_best_v1';
+const SETTINGS_KEY = 'peeker_settings_v2';
+const CONFIG_KEY = 'peeker_config_v2';
+const BEST_KEY = 'peeker_best_v2';
 
 export const DEFAULT_SETTINGS: UserSettings = {
   sensitivity: 0.35,
@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     thickness: 2,
     gap: 3,
     outline: true,
+    firingError: true,
   },
 };
 
@@ -25,6 +26,7 @@ export const DEFAULT_CONFIG: SessionConfig = {
   rounds: 5,
   angleFilter: 'all',
   swingPool: 'wide-short',
+  flashMode: 'sometimes',
 };
 
 export function loadSettings(): UserSettings {
@@ -49,7 +51,7 @@ export function saveSettings(settings: UserSettings): void {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage errors
   }
 }
 
@@ -67,7 +69,7 @@ export function saveSessionConfig(config: SessionConfig): void {
   try {
     localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage errors
   }
 }
 

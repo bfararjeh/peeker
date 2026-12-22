@@ -1,13 +1,20 @@
 import { ANGLES, AngleDefinition } from '../data/angles';
 import { WEAPON_LIST, WEAPONS } from '../data/weapons';
-import { HitFeedbackEvent, HudSnapshot, PeekerGameEngine } from '../engine/gameEngine';
-import { formatSwingLabel } from '../engine/scoring';
+import { FlashPopResult } from '../engine/flash';
+import {
+  FrameVisualsEvent,
+  HitFeedbackEvent,
+  HudSnapshot,
+  PeekerGameEngine,
+} from '../engine/gameEngine';
+import { formatFlashLabel, formatSwingLabel } from '../engine/scoring';
 import { loadPersonalBest, saveSessionConfig, saveSettings, updatePersonalBest } from '../storage';
 import {
   AngleFilter,
   CrosshairPreset,
   CrosshairSettings,
   EnemyHighlightColor,
+  FlashMode,
   PersonalBest,
   SessionConfig,
   SessionSummary,
@@ -22,7 +29,13 @@ const SWING_OPTIONS: { id: SwingPool; label: string }[] = [
   { id: 'wide-short', label: 'Wide & Short' },
   { id: 'wide', label: 'Wide Only' },
   { id: 'short', label: 'Short Only' },
-  { id: 'all-jiggle', label: '+ Jiggle Peeks' },
+  { id: 'all-jiggle', label: '+ Jiggle' },
+];
+
+const FLASH_OPTIONS: { id: FlashMode; label: string }[] = [
+  { id: 'off', label: 'Off' },
+  { id: 'sometimes', label: 'Sometimes' },
+  { id: 'always', label: 'Every Round' },
 ];
 
 const CROSSHAIR_COLORS = [
@@ -42,6 +55,8 @@ export class AppUI {
   private activeTab: 'play' | 'settings' = 'play';
   private lastSummary: SessionSummary | null = null;
   private hitmarkerTimeout = 0;
+  private flashToastTimeout = 0;
+  private lastCrosshairSpreadPx = -1;
 
   // Live HUD elements cached for zero-jank updates
   private menuEl!: HTMLElement;
@@ -60,6 +75,9 @@ export class AppUI {
   private hudHitmarkerEl!: SVGSVGElement;
   private hudScopeEl!: HTMLElement;
   private hudScopeZoomEl!: HTMLElement;
+  private flashBlindEl!: HTMLElement;
+  private flashGlintEl!: HTMLElement;
+  private flashToastEl!: HTMLElement;
   private killBannerEl!: HTMLElement;
   private killTtkEl!: HTMLElement;
   private killTagEl!: HTMLElement;
@@ -79,7 +97,7 @@ export class AppUI {
 
     this.mountSkeleton();
     this.renderMenu();
-    this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair);
+    this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair, 0);
   }
 
   private mountSkeleton(): void {
@@ -87,6 +105,9 @@ export class AppUI {
       <div id="menu-screen" class="menu-screen"></div>
 
       <div id="hud-layer" class="hud-layer hidden">
+        <div id="flash-blind-overlay" class="flash-blind-overlay"></div>
+        <div id="flash-glint-overlay" class="flash-glint-overlay"></div>
+
         <div class="hud-top">
           <div id="hud-round" class="hud-round">1 / 5</div>
           <div class="hud-divider"></div>
@@ -94,6 +115,8 @@ export class AppUI {
           <div class="hud-divider"></div>
           <div id="hud-timer" class="hud-hold-tag">HOLD</div>
         </div>
+
+        <div id="flash-toast" class="flash-toast hidden">FLASH DODGED</div>
 
         <div id="hud-sniper-scope" class="sniper-scope hidden">
           <div class="sniper-scope-mask"></div>
@@ -119,7 +142,7 @@ export class AppUI {
         <div id="kill-banner" class="kill-banner hidden">
           <div id="kill-ttk" class="kill-ttk">248 ms</div>
           <div class="kill-meta">
-            <div id="kill-tag" class="kill-tag">HEADSHOT</div>
+            <div id="kill-tag" class="kill-tag">1-TAP</div>
             <div id="kill-detail" class="kill-detail">Wide Swing · 1 shot</div>
           </div>
         </div>
@@ -150,10 +173,35 @@ export class AppUI {
     this.hudHitmarkerEl = this.root.querySelector('#hud-hitmarker')!;
     this.hudScopeEl = this.root.querySelector('#hud-sniper-scope')!;
     this.hudScopeZoomEl = this.root.querySelector('#hud-scope-zoom')!;
+    this.flashBlindEl = this.root.querySelector('#flash-blind-overlay')!;
+    this.flashGlintEl = this.root.querySelector('#flash-glint-overlay')!;
+    this.flashToastEl = this.root.querySelector('#flash-toast')!;
     this.killBannerEl = this.root.querySelector('#kill-banner')!;
     this.killTtkEl = this.root.querySelector('#kill-ttk')!;
     this.killTagEl = this.root.querySelector('#kill-tag')!;
     this.killDetailEl = this.root.querySelector('#kill-detail')!;
+  }
+
+  public onFrameVisuals(ev: FrameVisualsEvent): void {
+    this.flashBlindEl.style.opacity = ev.blindOpacity > 0.004 ? ev.blindOpacity.toFixed(3) : '0';
+    this.flashGlintEl.style.opacity = ev.dodgeGlintOpacity > 0.004 ? ev.dodgeGlintOpacity.toFixed(3) : '0';
+
+    const roundedSpread = Math.round(ev.firingErrorPx * 2) / 2;
+    if (roundedSpread !== this.lastCrosshairSpreadPx) {
+      this.lastCrosshairSpreadPx = roundedSpread;
+      this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair, roundedSpread);
+    }
+  }
+
+  public onFlashPop(ev: FlashPopResult): void {
+    if (!ev.blinded) {
+      this.flashToastEl.textContent = `FLASH DODGED · ${formatFlashLabel(ev.flashType).toUpperCase()}`;
+      this.flashToastEl.classList.remove('hidden');
+      window.clearTimeout(this.flashToastTimeout);
+      this.flashToastTimeout = window.setTimeout(() => {
+        this.flashToastEl.classList.add('hidden');
+      }, 950);
+    }
   }
 
   public onHudUpdate(hud: HudSnapshot): void {
@@ -191,35 +239,37 @@ export class AppUI {
       this.hudReloadFillEl.style.width = `${Math.round(hud.reloadProgress * 100)}%`;
     }
 
-    // Operator scope overlay hides regular crosshair
     this.hudScopeEl.classList.toggle('hidden', !hud.isSniperScoped);
     this.hudCrosshairEl.classList.toggle('hidden', hud.isSniperScoped);
     if (hud.isSniperScoped) {
       this.hudScopeZoomEl.textContent = `${hud.zoomLevel.toFixed(1)}x`;
     }
 
-    // Kill banner during round_end
     if (hud.phase === 'round_end' && hud.lastResult) {
       const r = hud.lastResult;
+      const isOneTap = r.shotsFired === 1;
       this.killBannerEl.classList.remove('hidden');
-      this.killBannerEl.classList.toggle('hs', r.killedByHeadshot);
+      this.killBannerEl.classList.toggle('hs', isOneTap);
       this.killTtkEl.textContent = `${r.ttkMs} ms`;
-      this.killTagEl.textContent = r.killedByHeadshot ? 'HEADSHOT' : 'ELIMINATED';
+      this.killTagEl.textContent = isOneTap ? '1-TAP' : 'ELIMINATED';
       const shotWord = r.shotsFired === 1 ? '1 shot' : `${r.shotsFired} shots`;
-      this.killDetailEl.textContent = `${formatSwingLabel(r.swingType)} · ${shotWord} · Reaction ${r.firstShotMs} ms`;
+      const flashNote = r.flashType
+        ? ` · ${r.flashBlinded ? 'Blinded' : 'Flash Dodged'}`
+        : '';
+      this.killDetailEl.textContent = `${formatSwingLabel(r.swingType)} · ${shotWord} · Reaction ${r.firstShotMs} ms${flashNote}`;
     } else {
       this.killBannerEl.classList.add('hidden');
     }
   }
 
   public onHitFeedback(ev: HitFeedbackEvent): void {
-    const isHs = ev.zone === 'head';
-    this.hudHitmarkerEl.classList.toggle('hs', isHs);
+    const isKill = ev.killed;
+    this.hudHitmarkerEl.classList.toggle('hs', isKill);
     this.hudHitmarkerEl.classList.add('show');
     window.clearTimeout(this.hitmarkerTimeout);
     this.hitmarkerTimeout = window.setTimeout(() => {
       this.hudHitmarkerEl.classList.remove('show');
-    }, isHs ? 150 : 100);
+    }, isKill ? 160 : 110);
   }
 
   public onPauseChange(paused: boolean): void {
@@ -237,7 +287,9 @@ export class AppUI {
   }
 
   private getPreviewAngle(): AngleDefinition {
-    if (this.config.angleFilter === 'all') return ANGLES[0];
+    if (this.config.angleFilter === 'all') {
+      return ANGLES.find((a) => a.id === 'ascent-a-main') ?? ANGLES[0];
+    }
     if (
       this.config.angleFilter === 'close' ||
       this.config.angleFilter === 'mid' ||
@@ -299,6 +351,7 @@ export class AppUI {
             <span><kbd>LMB</kbd> Fire</span>
             <span><kbd>RMB</kbd> ADS / Scope</span>
             <span><kbd>R</kbd> Reload</span>
+            <span><kbd>Turn Away</kbd> Dodge Flash</span>
             <span><kbd>ESC</kbd> Pause</span>
           </div>
         </div>
@@ -333,13 +386,24 @@ export class AppUI {
     `
     ).join('');
 
+    const flashBtns = FLASH_OPTIONS.map(
+      (opt) => `
+      <button class="seg-btn ${this.config.flashMode === opt.id ? 'selected' : ''}" data-flash="${opt.id}">${opt.label}</button>
+    `
+    ).join('');
+
+    const closeCount = ANGLES.filter((a) => a.rangeCategory === 'close').length;
+    const midCount = ANGLES.filter((a) => a.rangeCategory === 'mid').length;
+    const farCount = ANGLES.filter((a) => a.rangeCategory === 'far').length;
+    const elevCount = ANGLES.filter((a) => a.rangeCategory === 'elevated').length;
+
     const angleOptions = `
-      <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (8 maps · mixed ranges)</option>
+      <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length} spots · mixed ranges)</option>
       <optgroup label="By Range">
-        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close Angles (9–13m)</option>
-        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid Angles (18–23m)</option>
-        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far Angles (33–37m)</option>
-        <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated Angles (Heaven / Belt)</option>
+        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close Angles (${closeCount} spots · 9–13m)</option>
+        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid Angles (${midCount} spots · 16–23m)</option>
+        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far Angles (${farCount} spots · 31–36m)</option>
+        <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated Angles (${elevCount} spots · Heaven / Mail / Belt)</option>
       </optgroup>
       <optgroup label="Specific Angle">
         ${ANGLES.map(
@@ -375,6 +439,14 @@ export class AppUI {
         <div class="group-label">Enemy Swing Style</div>
         <div class="seg-row">${swingBtns}</div>
       </div>
+
+      <div class="config-group">
+        <div class="group-label">
+          <span>Enemy Flashes</span>
+          <span class="group-value">Over · Around · Through</span>
+        </div>
+        <div class="seg-row">${flashBtns}</div>
+      </div>
     `;
   }
 
@@ -405,22 +477,22 @@ export class AppUI {
       </div>
 
       <div class="config-group">
-        <div class="group-label">Enemy Highlight Color</div>
+        <div class="group-label">Orb Highlight Color</div>
         <div class="swatch-row">
           <button class="swatch-btn ${s.enemyHighlight === 'red' ? 'selected' : ''}" data-highlight="red">
-            <span class="swatch-dot" style="background:#ff3038"></span> Red
+            <span class="swatch-dot" style="background:#ff3b47"></span> Red
           </button>
           <button class="swatch-btn ${s.enemyHighlight === 'purple' ? 'selected' : ''}" data-highlight="purple">
-            <span class="swatch-dot" style="background:#d154ff"></span> Purple
+            <span class="swatch-dot" style="background:#c855ff"></span> Purple
           </button>
           <button class="swatch-btn ${s.enemyHighlight === 'yellow' ? 'selected' : ''}" data-highlight="yellow">
-            <span class="swatch-dot" style="background:#ffe42e"></span> Yellow
+            <span class="swatch-dot" style="background:#ffe033"></span> Yellow
           </button>
         </div>
       </div>
 
       <div class="config-group">
-        <div class="group-label">Enemy Armor</div>
+        <div class="group-label">Target Armor</div>
         <div class="seg-row">
           <button class="seg-btn ${s.enemyHp === 150 ? 'selected' : ''}" data-hp="150">Full (150 HP)</button>
           <button class="seg-btn ${s.enemyHp === 125 ? 'selected' : ''}" data-hp="125">Light (125 HP)</button>
@@ -446,6 +518,10 @@ export class AppUI {
             </button>
           `
           ).join('')}
+        </div>
+        <div class="seg-row">
+          <button class="seg-btn ${ch.firingError ? 'selected' : ''}" data-ch-error="on">Firing Error: On</button>
+          <button class="seg-btn ${!ch.firingError ? 'selected' : ''}" data-ch-error="off">Static Crosshair</button>
         </div>
       </div>
 
@@ -514,10 +590,18 @@ export class AppUI {
           this.renderMenu();
         });
       });
+
+      this.menuEl.querySelectorAll<HTMLButtonElement>('[data-flash]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.config = { ...this.config, flashMode: btn.dataset.flash as FlashMode };
+          saveSessionConfig(this.config);
+          this.renderMenu();
+        });
+      });
     } else {
       const previewEl = this.menuEl.querySelector<HTMLElement>('#settings-crosshair-preview');
       if (previewEl) {
-        this.renderCrosshair(previewEl, this.settings.crosshair);
+        this.renderCrosshair(previewEl, this.settings.crosshair, 0);
       }
 
       const sensSlider = this.menuEl.querySelector<HTMLInputElement>('#sens-slider');
@@ -575,7 +659,7 @@ export class AppUI {
             crosshair: { ...this.settings.crosshair, preset: btn.dataset.chPreset as CrosshairPreset },
           };
           saveSettings(this.settings);
-          this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair);
+          this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair, 0);
           this.renderMenu();
         });
       });
@@ -587,7 +671,20 @@ export class AppUI {
             crosshair: { ...this.settings.crosshair, color: btn.dataset.chColor! },
           };
           saveSettings(this.settings);
-          this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair);
+          this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair, 0);
+          this.renderMenu();
+        });
+      });
+
+      this.menuEl.querySelectorAll<HTMLButtonElement>('[data-ch-error]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.settings = {
+            ...this.settings,
+            crosshair: { ...this.settings.crosshair, firingError: btn.dataset.chError === 'on' },
+          };
+          saveSettings(this.settings);
+          this.engine.updateSettings(this.settings);
+          this.renderCrosshair(this.hudCrosshairEl, this.settings.crosshair, 0);
           this.renderMenu();
         });
       });
@@ -659,7 +756,6 @@ export class AppUI {
   private renderSummary(summary: SessionSummary, isNewBestAvg: boolean): void {
     const weapon = WEAPONS[summary.config.weaponId];
 
-    // Group averages by swing type
     const swingGroups = new Map<string, number[]>();
     const rangeGroups = new Map<string, number[]>();
 
@@ -688,21 +784,42 @@ export class AppUI {
         })
         .join('');
 
+    const showFlashCol = summary.flashesTotal > 0;
+
     const rowsHtml = summary.results
-      .map(
-        (r) => `
-        <tr>
-          <td class="mono">${r.roundIndex + 1}</td>
-          <td>${r.mapName} — ${r.angleName} (${r.distanceMeters}m)</td>
-          <td>${formatSwingLabel(r.swingType)}</td>
-          <td>${r.killedByHeadshot ? '<span class="hs-tag">Headshot</span>' : 'Body'}</td>
-          <td class="mono">${r.shotsFired}</td>
-          <td class="mono">${r.firstShotMs} ms</td>
-          <td class="mono"><strong>${r.ttkMs} ms</strong></td>
-        </tr>
-      `
-      )
+      .map((r) => {
+        const flashCell = r.flashType
+          ? r.flashBlinded
+            ? `<span class="blind-tag">${formatFlashLabel(r.flashType)} · Blinded</span>`
+            : `<span class="dodge-tag">${formatFlashLabel(r.flashType)} · Dodged</span>`
+          : '—';
+        return `
+          <tr>
+            <td class="mono">${r.roundIndex + 1}</td>
+            <td>${r.mapName} — ${r.angleName} (${r.distanceMeters}m)</td>
+            <td>${formatSwingLabel(r.swingType)}</td>
+            ${showFlashCol ? `<td>${flashCell}</td>` : ''}
+            <td class="mono">${r.shotsFired}</td>
+            <td class="mono">${r.firstShotMs} ms</td>
+            <td class="mono"><strong>${r.ttkMs} ms</strong></td>
+          </tr>
+        `;
+      })
       .join('');
+
+    const flashMetricHtml = showFlashCol
+      ? `
+        <div class="metric-item">
+          <span class="metric-label">Flashes Dodged</span>
+          <span class="metric-val">${summary.flashesDodged} / ${summary.flashesTotal}</span>
+        </div>
+      `
+      : `
+        <div class="metric-item">
+          <span class="metric-label">Accuracy</span>
+          <span class="metric-val">${summary.accuracy}%</span>
+        </div>
+      `;
 
     this.summaryEl.innerHTML = `
       <div class="summary-panel">
@@ -736,13 +853,10 @@ export class AppUI {
             <span class="metric-val">${summary.avgFirstShotMs} ms</span>
           </div>
           <div class="metric-item">
-            <span class="metric-label">Headshot %</span>
-            <span class="metric-val">${summary.headshotKillRate}%</span>
+            <span class="metric-label">1-Tap %</span>
+            <span class="metric-val">${summary.oneTapRate}%</span>
           </div>
-          <div class="metric-item">
-            <span class="metric-label">Accuracy</span>
-            <span class="metric-val">${summary.accuracy}%</span>
-          </div>
+          ${flashMetricHtml}
         </div>
 
         <div class="breakdown-row">
@@ -762,7 +876,7 @@ export class AppUI {
               <th class="num">#</th>
               <th>Angle</th>
               <th>Swing</th>
-              <th>Kill</th>
+              ${showFlashCol ? '<th>Flash</th>' : ''}
               <th class="num">Shots</th>
               <th class="num">1st Shot</th>
               <th class="num">TTK</th>
@@ -790,26 +904,29 @@ export class AppUI {
     });
   }
 
-  private renderCrosshair(container: HTMLElement, ch: CrosshairSettings): void {
+  private renderCrosshair(container: HTMLElement, ch: CrosshairSettings, extraGapPx: number): void {
     const stroke = ch.outline ? 'rgba(0,0,0,0.85)' : 'none';
     const c = ch.color;
 
     if (ch.preset === 'dot') {
+      const r = 2 + Math.min(2.5, extraGapPx * 0.12);
       container.innerHTML = `
         <svg width="24" height="24" viewBox="-12 -12 24 24" style="display:block">
-          <rect x="-2" y="-2" width="4" height="4" fill="${c}" stroke="${stroke}" stroke-width="1" />
+          <rect x="${-r}" y="${-r}" width="${r * 2}" height="${r * 2}" fill="${c}" stroke="${stroke}" stroke-width="1" />
         </svg>
       `;
       return;
     }
 
-    const gap = ch.preset === 'plus' ? 0 : ch.gap;
+    const gap = (ch.preset === 'plus' ? 0 : ch.gap) + extraGapPx;
     const len = ch.preset === 'plus' ? ch.size + 1 : ch.size;
     const t = ch.thickness;
     const halfT = t / 2;
+    const box = Math.ceil((gap + len + 4) * 2);
+    const halfBox = box / 2;
 
     container.innerHTML = `
-      <svg width="36" height="36" viewBox="-18 -18 36 36" style="display:block">
+      <svg width="${box}" height="${box}" viewBox="${-halfBox} ${-halfBox} ${box} ${box}" style="display:block">
         <rect x="${-halfT}" y="${-(gap + len)}" width="${t}" height="${len}" fill="${c}" stroke="${stroke}" stroke-width="0.9" />
         <rect x="${-halfT}" y="${gap}" width="${t}" height="${len}" fill="${c}" stroke="${stroke}" stroke-width="0.9" />
         <rect x="${-(gap + len)}" y="${-halfT}" width="${len}" height="${t}" fill="${c}" stroke="${stroke}" stroke-width="0.9" />

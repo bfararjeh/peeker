@@ -14,6 +14,8 @@ let ui!: AppUI;
 const engine = new PeekerGameEngine(canvas, settings, config, {
   onHudUpdate: (hud) => ui?.onHudUpdate(hud),
   onHitFeedback: (ev) => ui?.onHitFeedback(ev),
+  onFlashPop: (ev) => ui?.onFlashPop(ev),
+  onFrameVisuals: (ev) => ui?.onFrameVisuals(ev),
   onSessionComplete: (summary) => ui?.onSessionComplete(summary),
   onPauseChange: (paused) => ui?.onPauseChange(paused),
 });

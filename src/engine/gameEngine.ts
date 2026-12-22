@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { ANGLES, AngleDefinition, BuiltAngleScene, buildAngleScene } from '../data/angles';
 import { getWeaponDamage, WEAPONS } from '../data/weapons';
-import { EnemyAgentModel } from '../scene/enemyModel';
-import { WeaponViewmodel } from '../scene/viewmodel';
+import { EnemyOrbModel } from '../scene/enemyModel';
 import {
   AngleFilter,
+  FlashType,
   HitZone,
   RoundResult,
   SessionConfig,
@@ -15,14 +15,17 @@ import {
 } from '../types';
 import { SoundEngine } from './audio';
 import { EffectsManager } from './effects';
+import { FlashController, FlashPopResult } from './flash';
 import { EnemyMovementController, pickSwingType } from './movement';
 import { computeSessionSummary } from './scoring';
 
 /**
- * Exact Valorant vertical FOV corresponding to 103 deg horizontal FOV on 16:9:
- * 2 * atan(tan(103/2 deg) * 9/16) = 70.5328 deg
+ * Exact Valorant Horizontal FOV = 103 deg.
+ * Computing vertical FOV dynamically from aspect ensures 103 deg horizontal FOV on both
+ * 16:9 desktops (vfov = 70.53 deg) and 16:10 MacBooks (vfov = 76.2 deg), keeping angular
+ * character movement speed 1:1 identical to Valorant across monitors.
  */
-const VALORANT_VFOV_DEG = 70.5328;
+const VALORANT_HFOV_DEG = 103.0;
 const VALORANT_DEG_PER_COUNT = 0.07;
 
 export type GamePhase = 'menu' | 'holding' | 'active' | 'round_end' | 'paused' | 'summary';
@@ -52,11 +55,29 @@ export interface HitFeedbackEvent {
   killed: boolean;
 }
 
+export interface FrameVisualsEvent {
+  blindOpacity: number;
+  dodgeGlintOpacity: number;
+  firingErrorPx: number;
+}
+
 export interface EngineCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
   onHitFeedback: (ev: HitFeedbackEvent) => void;
+  onFlashPop: (ev: FlashPopResult) => void;
+  onFrameVisuals: (ev: FrameVisualsEvent) => void;
   onSessionComplete: (summary: SessionSummary) => void;
   onPauseChange: (paused: boolean) => void;
+}
+
+/** Center-weighted Gaussian random sample clamped cleanly to [-2.2, 2.2] */
+function gaussianRand(): number {
+  let u = 0;
+  let v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  return Math.max(-2.2, Math.min(2.2, z));
 }
 
 export class PeekerGameEngine {
@@ -68,9 +89,9 @@ export class PeekerGameEngine {
   private ambientLight: THREE.AmbientLight;
   private hemiLight: THREE.HemisphereLight;
 
-  private enemyModel: EnemyAgentModel;
-  private viewmodel: WeaponViewmodel;
+  private enemyOrb: EnemyOrbModel;
   private effects: EffectsManager;
+  private flash: FlashController;
   private movement: EnemyMovementController;
   private sound: SoundEngine;
   private callbacks: EngineCallbacks;
@@ -96,36 +117,39 @@ export class PeekerGameEngine {
   private visibleAtMs = 0;
   private firstShotAtMs: number | null = null;
 
+  // Flash scheduling for current round
+  private roundPlannedFlashType: FlashType | null = null;
+  private flashLaunchAtSec = 0;
+  private flashLaunched = false;
+  private roundFlashBlinded = false;
+
   // Enemy HP & hit counters for current round
   private enemyHp = 150;
   private roundShotsFired = 0;
   private roundHits = 0;
   private roundHeadshots = 0;
-  private roundBodyShots = 0;
-  private roundLegShots = 0;
   private roundTotalDamage = 0;
 
-  // FPS camera orientation (radians)
+  // FPS camera orientation & Valorant recoil state
   private baseYaw = 0;
   private basePitch = 0;
   private recoilPitch = 0;
   private recoilYaw = 0;
   private recoilShotsCount = 0;
   private bloomDeg = 0;
+  private timeSinceLastShot = 99;
+  private fovPunchDeg = 0;
 
   // Weapon state
   private ammo = 25;
   private fireCooldown = 0;
   private isReloading = false;
   private reloadTimer = 0;
-  private zoomIndex = 0; // 0 = hip, 1..N = weapon.zoomLevels[zoomIndex - 1]
+  private zoomIndex = 0;
   private mouseDownLeft = false;
   private isPointerLocked = false;
 
-  // Menu idle orbit time
   private menuOrbitTime = 0;
-
-  // Raycaster reused per frame
   private raycaster = new THREE.Raycaster();
   private rafId = 0;
   private lastFrameTime = 0;
@@ -156,12 +180,8 @@ export class PeekerGameEngine {
 
     this.scene = new THREE.Scene();
 
-    this.camera = new THREE.PerspectiveCamera(
-      VALORANT_VFOV_DEG,
-      window.innerWidth / window.innerHeight,
-      0.05,
-      160
-    );
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    this.camera = new THREE.PerspectiveCamera(this.computeBaseVfovDeg(aspect), aspect, 0.05, 160);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
@@ -188,15 +208,14 @@ export class PeekerGameEngine {
     this.sound = new SoundEngine();
     this.sound.setVolume(settings.masterVolume);
 
-    this.enemyModel = new EnemyAgentModel(settings.enemyHighlight);
-    this.scene.add(this.enemyModel.root);
-
-    this.viewmodel = new WeaponViewmodel();
-    this.camera.add(this.viewmodel.root);
-    this.viewmodel.setWeapon(config.weaponId);
+    this.enemyOrb = new EnemyOrbModel(settings.enemyHighlight);
+    this.scene.add(this.enemyOrb.root);
 
     this.effects = new EffectsManager();
     this.scene.add(this.effects.group);
+
+    this.flash = new FlashController();
+    this.scene.add(this.flash.group);
 
     this.movement = new EnemyMovementController(() => {
       if (this.phase === 'active') {
@@ -211,19 +230,21 @@ export class PeekerGameEngine {
     this.loop(this.lastFrameTime);
   }
 
+  private computeBaseVfovDeg(aspect: number): number {
+    const clampedAspect = Math.max(1.25, Math.min(1.85, aspect));
+    const halfHfovRad = THREE.MathUtils.degToRad(VALORANT_HFOV_DEG * 0.5);
+    return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfHfovRad) / clampedAspect));
+  }
+
   public updateSettings(next: UserSettings): void {
     this.settings = next;
     this.sound.setVolume(next.masterVolume);
-    this.enemyModel.setHighlightColor(next.enemyHighlight);
+    this.enemyOrb.setHighlightColor(next.enemyHighlight);
   }
 
   public updateConfigPreview(next: SessionConfig): void {
     const angleChanged = next.angleFilter !== this.config.angleFilter;
-    const weaponChanged = next.weaponId !== this.config.weaponId;
     this.config = next;
-    if (weaponChanged) {
-      this.viewmodel.setWeapon(next.weaponId);
-    }
     if (angleChanged && this.phase === 'menu') {
       this.loadPreviewAngle(this.pickPreviewAngle(next.angleFilter));
     }
@@ -232,7 +253,6 @@ export class PeekerGameEngine {
   public startSession(config: SessionConfig): void {
     this.config = config;
     this.sound.unlock();
-    this.viewmodel.setWeapon(config.weaponId);
     this.results = [];
     this.lastResult = null;
     this.roundIndex = 0;
@@ -253,10 +273,13 @@ export class PeekerGameEngine {
   public returnToMenu(): void {
     this.mouseDownLeft = false;
     this.zoomIndex = 0;
+    this.fovPunchDeg = 0;
+    this.flash.reset();
     this.applyCameraFov();
     this.phase = 'menu';
     this.exitPointerLock();
     this.callbacks.onPauseChange(false);
+    this.callbacks.onFrameVisuals({ blindOpacity: 0, dodgeGlintOpacity: 0, firingErrorPx: 0 });
     this.loadPreviewAngle(this.pickPreviewAngle(this.config.angleFilter));
     this.emitHud();
   }
@@ -272,7 +295,7 @@ export class PeekerGameEngine {
         }
       }
     } catch {
-      // Ignore pointer lock rejection in restricted contexts
+      // Ignore pointer lock rejection
     }
   }
 
@@ -348,11 +371,11 @@ export class PeekerGameEngine {
       this.scene.remove(this.builtAngle.group);
     }
     this.effects.clear();
+    this.flash.reset();
     this.currentAngle = angle;
     this.builtAngle = buildAngleScene(angle);
     this.scene.add(this.builtAngle.group);
 
-    // Update sky, fog, lighting
     const { theme } = angle;
     this.scene.background = new THREE.Color(theme.skyColor);
     this.scene.fog = new THREE.Fog(theme.fogColor, theme.fogNear, theme.fogFar);
@@ -361,10 +384,8 @@ export class PeekerGameEngine {
     this.ambientLight.color.setHex(theme.ambientColor);
     this.ambientLight.intensity = theme.ambientIntensity;
 
-    // Position player camera at fixed hold spot
     this.camera.position.copy(this.builtAngle.playerEyePos);
 
-    // Point camera cleanly toward the angle corner at enemy head height
     const dir = this.builtAngle.initialLookTarget
       .clone()
       .sub(this.builtAngle.playerEyePos)
@@ -375,16 +396,17 @@ export class PeekerGameEngine {
     this.recoilYaw = 0;
     this.recoilShotsCount = 0;
     this.bloomDeg = 0;
+    this.timeSinceLastShot = 99;
+    this.fovPunchDeg = 0;
     this.applyCameraRotation();
   }
 
   private loadPreviewAngle(angle: AngleDefinition): void {
     this.loadAngleIntoScene(angle);
-    this.enemyModel.reset();
-    // Place enemy visibly holding the open lane during menu preview so the world looks alive
+    this.enemyOrb.reset();
     if (this.builtAngle) {
-      const pos = this.builtAngle.getEnemyWorldPos(1.05);
-      this.enemyModel.updatePose(0.016, pos, this.builtAngle.playerEyePos, 0, 0, 0);
+      const pos = this.builtAngle.getEnemyWorldPos(1.0);
+      this.enemyOrb.updatePose(0.016, pos, 0, 0, 0);
     }
   }
 
@@ -406,25 +428,35 @@ export class PeekerGameEngine {
     this.roundShotsFired = 0;
     this.roundHits = 0;
     this.roundHeadshots = 0;
-    this.roundBodyShots = 0;
-    this.roundLegShots = 0;
     this.roundTotalDamage = 0;
 
     this.enemyVisibleYet = false;
     this.visibleAtMs = 0;
     this.firstShotAtMs = null;
 
+    // Decide whether an enemy flash precedes this swing!
+    this.flashLaunched = false;
+    this.roundFlashBlinded = false;
+    if (this.flash.shouldTriggerFlash(this.config.flashMode)) {
+      this.roundPlannedFlashType = this.flash.pickFlashType(angle);
+      // Give player 0.8s..2.0s hold before flash launches, then orb swings right behind the flash pop!
+      this.flashLaunchAtSec = 0.85 + Math.random() * 1.25;
+      this.holdDelaySeconds = this.flashLaunchAtSec + 0.65 + Math.random() * 0.25;
+    } else {
+      this.roundPlannedFlashType = null;
+      this.flashLaunchAtSec = 999;
+      this.holdDelaySeconds = 1.05 + Math.random() * 2.25;
+    }
+
     const swingType = pickSwingType(this.config.swingPool);
     this.movement.reset(swingType, angle.maxWideDistance);
-    this.enemyModel.reset();
+    this.enemyOrb.reset();
 
     if (this.builtAngle) {
       const startPos = this.builtAngle.getEnemyWorldPos(this.movement.state.offset);
-      this.enemyModel.updatePose(0.016, startPos, this.builtAngle.playerEyePos, 0, 0, 0);
+      this.enemyOrb.updatePose(0.016, startPos, 0, 0, 0);
     }
 
-    // Randomized hold duration (1.1s to 3.4s) so the player genuinely reacts to the peek!
-    this.holdDelaySeconds = 1.1 + Math.random() * 2.3;
     this.holdTimer = 0;
     this.phase = 'holding';
     this.emitHud();
@@ -442,10 +474,12 @@ export class PeekerGameEngine {
   }
 
   private applyCameraFov(): void {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const baseVfovDeg = this.computeBaseVfovDeg(aspect);
     const zoom = this.getCurrentZoom();
-    const baseHalfRad = THREE.MathUtils.degToRad(VALORANT_VFOV_DEG * 0.5);
-    const zoomedVfovRad = 2 * Math.atan(Math.tan(baseHalfRad) / zoom);
-    this.camera.fov = THREE.MathUtils.radToDeg(zoomedVfovRad);
+    const baseHalfRad = THREE.MathUtils.degToRad(baseVfovDeg * 0.5);
+    const zoomedVfovDeg = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(baseHalfRad) / zoom));
+    this.camera.fov = Math.max(8, zoomedVfovDeg - this.fovPunchDeg);
     this.camera.updateProjectionMatrix();
   }
 
@@ -460,8 +494,8 @@ export class PeekerGameEngine {
   }
 
   private onResize = (): void => {
-    this.camera.aspect = window.innerWidth / window.innerHeight;
-    this.camera.updateProjectionMatrix();
+    this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    this.applyCameraFov();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   };
 
@@ -491,11 +525,12 @@ export class PeekerGameEngine {
       return;
     }
 
-    // Exact Valorant yaw/pitch conversion with focal-length scoped scaling
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const baseVfovDeg = this.computeBaseVfovDeg(aspect);
     const zoom = this.getCurrentZoom();
     let sensScale = 1.0;
     if (zoom > 1.001) {
-      const baseTan = Math.tan(THREE.MathUtils.degToRad(VALORANT_VFOV_DEG * 0.5));
+      const baseTan = Math.tan(THREE.MathUtils.degToRad(baseVfovDeg * 0.5));
       const curTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
       sensScale = (curTan / baseTan) * this.settings.scopedSensitivityMultiplier;
     }
@@ -577,6 +612,7 @@ export class PeekerGameEngine {
     const isZoomed = this.zoomIndex > 0;
     const effectiveRps = weapon.fireRate * (isZoomed ? weapon.adsFireRateMultiplier : 1.0);
     this.fireCooldown = 1 / effectiveRps;
+    this.timeSinceLastShot = 0;
     this.ammo--;
 
     if (this.phase === 'active' || this.phase === 'holding') {
@@ -586,21 +622,20 @@ export class PeekerGameEngine {
       }
     }
 
-    // Play audio & trigger 3D viewmodel kick
     this.sound.playGunshot(weapon.id);
-    const kickScale = weapon.id === 'operator' ? 1.8 : weapon.id === 'sheriff' ? 1.45 : weapon.id === 'phantom' ? 0.85 : 1.0;
-    this.viewmodel.triggerShot(kickScale, weapon.id === 'phantom');
+    this.fovPunchDeg = Math.min(2.2, this.fovPunchDeg + weapon.fovPunchDeg);
+    this.applyCameraFov();
 
-    // Compute shot ray direction with authentic spread + dynamic bloom
+    // Authentic Valorant center-weighted Gaussian spread + spray bullet climb above crosshair on hipfire!
     const baseSpread = isZoomed ? weapon.adsSpreadDeg : weapon.hipSpreadDeg;
     const totalSpreadDeg = baseSpread + this.bloomDeg;
-    const spreadRad = THREE.MathUtils.degToRad(totalSpreadDeg);
+    const sigmaRad = THREE.MathUtils.degToRad(totalSpreadDeg * 0.52);
 
-    // Random point inside spread cone (uniform disk in angle space)
-    const angle = Math.random() * Math.PI * 2;
-    const radius = Math.sqrt(Math.random()) * spreadRad;
-    const spreadX = Math.cos(angle) * radius;
-    const spreadY = Math.sin(angle) * radius;
+    const spreadX = gaussianRand() * sigmaRad;
+    // In Valorant hipfire sprays, bullets climb above the crosshair after shot 1; in ADS crosshair tracks bullets
+    const sprayBulletClimb =
+      !isZoomed && this.recoilShotsCount > 0 ? this.recoilPitch * weapon.bulletClimbRatio : 0;
+    const spreadY = gaussianRand() * sigmaRad + sprayBulletClimb;
 
     this.camera.updateMatrixWorld(true);
     const shotDir = new THREE.Vector3(Math.tan(spreadX), Math.tan(spreadY), -1).normalize();
@@ -610,7 +645,6 @@ export class PeekerGameEngine {
     this.raycaster.set(origin, shotDir);
     this.raycaster.far = 120;
 
-    // Resolve impact against wall occluders AND enemy hitboxes
     const occluders = this.builtAngle ? this.builtAngle.occluders : [];
     const wallHits = this.raycaster.intersectObjects(occluders, false);
     const closestWallDist = wallHits.length > 0 ? wallHits[0].distance : Infinity;
@@ -619,27 +653,18 @@ export class PeekerGameEngine {
     let hitEnemy = false;
 
     if (this.phase === 'active' || this.phase === 'holding') {
-      this.enemyModel.root.updateMatrixWorld(true);
-      const enemyHits = this.raycaster.intersectObjects(this.enemyModel.hitboxMeshes, false);
+      this.enemyOrb.root.updateMatrixWorld(true);
+      const enemyHits = this.raycaster.intersectObjects(this.enemyOrb.hitboxMeshes, false);
 
-      if (enemyHits.length > 0) {
-        // Choose closest unoccluded hitbox; slight priority to head if within 0.05m of torso graze
-        const validHits = enemyHits.filter((h) => h.distance < closestWallDist);
-        if (validHits.length > 0) {
-          let chosen = validHits[0];
-          const headCandidate = validHits.find((h) => h.object.userData.hitZone === 'head');
-          if (headCandidate && headCandidate.distance <= chosen.distance + 0.08) {
-            chosen = headCandidate;
-          }
+      if (enemyHits.length > 0 && enemyHits[0].distance < closestWallDist) {
+        const chosen = enemyHits[0];
+        hitEnemy = true;
+        hitPoint = chosen.point.clone();
+        const zone = (chosen.object.userData.hitZone as HitZone) ?? 'head';
+        const dist = origin.distanceTo(hitPoint);
+        const damage = getWeaponDamage(weapon, dist, zone);
 
-          hitEnemy = true;
-          hitPoint = chosen.point.clone();
-          const zone = (chosen.object.userData.hitZone as HitZone) ?? 'body';
-          const dist = origin.distanceTo(hitPoint);
-          const damage = getWeaponDamage(weapon, dist, zone);
-
-          this.registerEnemyHit(zone, damage, hitPoint);
-        }
+        this.registerEnemyHit(zone, damage, hitPoint);
       }
     }
 
@@ -651,34 +676,35 @@ export class PeekerGameEngine {
       this.effects.spawnWallImpact(hitPoint, normal);
     }
 
-    // Spawn golden tracer (Phantom is suppressed — no visible tracer, just like Valorant!)
+    // Subtle crisp tracer (Phantom is suppressed — no visible tracer, just like Valorant)
     if (weapon.id !== 'phantom') {
-      const muzzleWorld = this.isSniperScoped()
-        ? origin.clone().add(new THREE.Vector3(0, -0.06, 0))
-        : this.viewmodel.getMuzzleWorldPosition();
-      this.effects.spawnTracer(muzzleWorld, hitPoint);
+      const tracerOrigin = new THREE.Vector3(0.08, -0.07, -0.35)
+        .applyQuaternion(this.camera.quaternion)
+        .add(origin);
+      this.effects.spawnTracer(tracerOrigin, hitPoint);
     }
 
-    // Apply recoil & bloom AFTER computing this shot's ray (first shot is pure first-shot accuracy!)
+    // Apply Valorant recoil & bloom AFTER computing this shot's ray
     this.recoilShotsCount++;
-    const pitchKickRad = THREE.MathUtils.degToRad(weapon.recoilPitchDeg * (isZoomed ? 0.82 : 1.0));
+    const adsScale = isZoomed ? 0.78 : 1.0;
+    const pitchKickRad = THREE.MathUtils.degToRad(weapon.recoilPitchDeg * adsScale);
     const maxPitchRad = THREE.MathUtils.degToRad(weapon.maxRecoilPitchDeg);
     this.recoilPitch = Math.min(maxPitchRad, this.recoilPitch + pitchKickRad);
 
     if (this.recoilShotsCount > weapon.verticalShots) {
-      const yawAmp = THREE.MathUtils.degToRad(weapon.recoilYawDeg);
-      const swayDir = Math.sin(this.recoilShotsCount * 0.95) >= 0 ? 1 : -1;
+      const yawAmp = THREE.MathUtils.degToRad(weapon.recoilYawDeg * adsScale);
+      const swayDir = Math.sin(this.recoilShotsCount * 0.92) >= 0 ? 1 : -1;
       this.recoilYaw = THREE.MathUtils.clamp(
-        this.recoilYaw + swayDir * yawAmp * (0.4 + Math.random() * 0.6),
-        -THREE.MathUtils.degToRad(2.8),
-        THREE.MathUtils.degToRad(2.8)
+        this.recoilYaw + swayDir * yawAmp * (0.45 + Math.random() * 0.55),
+        -THREE.MathUtils.degToRad(2.5),
+        THREE.MathUtils.degToRad(2.5)
       );
     }
 
-    this.bloomDeg = Math.min(weapon.maxBloomDeg, this.bloomDeg + weapon.bloomPerShotDeg);
+    this.bloomDeg = Math.min(weapon.maxBloomDeg, this.bloomDeg + weapon.bloomPerShotDeg * adsScale);
     this.applyCameraRotation();
 
-    // Operator unscopes on bolt cycle
+    // Operator auto-unscopes on bolt cycle
     if (weapon.isSniperScope && this.zoomIndex > 0) {
       this.zoomIndex = 0;
       this.applyCameraFov();
@@ -694,9 +720,7 @@ export class PeekerGameEngine {
   private registerEnemyHit(zone: HitZone, damage: number, hitPoint: THREE.Vector3): void {
     const isHeadshot = zone === 'head';
     this.roundHits++;
-    if (zone === 'head') this.roundHeadshots++;
-    else if (zone === 'body') this.roundBodyShots++;
-    else this.roundLegShots++;
+    if (isHeadshot) this.roundHeadshots++;
 
     this.roundTotalDamage += damage;
     this.enemyHp = Math.max(0, this.enemyHp - damage);
@@ -704,7 +728,6 @@ export class PeekerGameEngine {
     const killed = this.enemyHp <= 0;
     this.effects.spawnHitSparks(hitPoint, isHeadshot);
     this.sound.playHit(isHeadshot);
-
     this.callbacks.onHitFeedback({ zone, damage, killed });
 
     if (killed) {
@@ -717,7 +740,7 @@ export class PeekerGameEngine {
           : ttkMs;
 
       this.sound.playKill(isHeadshot);
-      this.enemyModel.triggerDeath(this.currentAngle.peekDir);
+      this.enemyOrb.triggerDeath();
 
       const roundResult: RoundResult = {
         roundIndex: this.roundIndex,
@@ -733,20 +756,22 @@ export class PeekerGameEngine {
         shotsFired: this.roundShotsFired,
         hits: this.roundHits,
         headshots: this.roundHeadshots,
-        bodyShots: this.roundBodyShots,
-        legShots: this.roundLegShots,
+        bodyShots: 0,
+        legShots: 0,
         killedByHeadshot: isHeadshot,
         totalDamage: this.roundTotalDamage,
+        flashType: this.flashLaunched ? this.roundPlannedFlashType : null,
+        flashBlinded: this.roundFlashBlinded,
       };
 
       this.results.push(roundResult);
       this.lastResult = roundResult;
       this.phase = 'round_end';
-      this.roundEndTimer = 1.15;
+      this.roundEndTimer = 1.1;
       this.mouseDownLeft = false;
       this.emitHud();
     } else {
-      this.enemyModel.triggerHitFlinch();
+      this.enemyOrb.triggerHitFlinch();
     }
   }
 
@@ -754,7 +779,7 @@ export class PeekerGameEngine {
     if (this.enemyVisibleYet || !this.builtAngle) return;
 
     const origin = this.camera.position;
-    const probes = this.enemyModel.getVisibilityProbePoints(this.movement.state.crouch);
+    const probes = this.enemyOrb.getVisibilityProbePoints(this.movement.state.crouch);
 
     for (const point of probes) {
       const toProbe = point.clone().sub(origin);
@@ -782,7 +807,6 @@ export class PeekerGameEngine {
   };
 
   private step(dt: number): void {
-    // Menu subtle living background pan
     if (this.phase === 'menu' || this.phase === 'summary') {
       this.menuOrbitTime += dt;
       if (this.builtAngle) {
@@ -791,7 +815,6 @@ export class PeekerGameEngine {
         this.camera.rotation.y = this.baseYaw + swayYaw;
         this.camera.rotation.x = this.basePitch + swayPitch;
       }
-      this.viewmodel.update(dt, false, false, false);
       this.effects.update(dt);
       return;
     }
@@ -801,6 +824,14 @@ export class PeekerGameEngine {
     }
 
     const weapon = this.getWeapon();
+    this.timeSinceLastShot += dt;
+
+    // Smooth FOV punch decay
+    if (this.fovPunchDeg > 0.005) {
+      this.fovPunchDeg = Math.max(0, this.fovPunchDeg - this.fovPunchDeg * Math.min(1, dt * 24));
+      if (this.fovPunchDeg < 0.01) this.fovPunchDeg = 0;
+      this.applyCameraFov();
+    }
 
     // Reload timer
     if (this.isReloading) {
@@ -822,24 +853,48 @@ export class PeekerGameEngine {
       }
     }
 
-    // Smooth Valorant recoil & bloom recovery when not firing
-    const recovering = !this.mouseDownLeft || !weapon.automatic || this.fireCooldown > 0.08;
-    if (recovering) {
-      const rate = 1 / Math.max(0.12, weapon.recoverySeconds);
-      this.recoilPitch = Math.max(0, this.recoilPitch - this.recoilPitch * Math.min(1, dt * rate * 3.8));
-      this.recoilYaw = this.recoilYaw * Math.max(0, 1 - dt * rate * 4.2);
-      this.bloomDeg = Math.max(0, this.bloomDeg - weapon.maxBloomDeg * dt * rate * 1.45);
-      if (this.recoilPitch < 0.0005 && this.bloomDeg < 0.02) {
+    // Authentic Valorant recoil recovery: only decays AFTER weapon.recoveryDelaySec (no between-shot bounce!)
+    if (this.timeSinceLastShot >= weapon.recoveryDelaySec && (this.recoilPitch > 0 || this.bloomDeg > 0)) {
+      const rate = 1 / Math.max(0.14, weapon.recoverySeconds);
+      const decay = Math.min(1, dt * rate * 5.2);
+      this.recoilPitch = Math.max(0, this.recoilPitch - this.recoilPitch * decay);
+      this.recoilYaw = this.recoilYaw * Math.max(0, 1 - decay * 1.1);
+      this.bloomDeg = Math.max(0, this.bloomDeg - weapon.maxBloomDeg * dt * rate * 1.75);
+
+      if (this.recoilPitch < 0.0004 && this.bloomDeg < 0.015) {
         this.recoilPitch = 0;
         this.recoilYaw = 0;
+        this.bloomDeg = 0;
         this.recoilShotsCount = 0;
       }
       this.applyCameraRotation();
     }
 
+    // Update active flash & blind screen check
+    if (this.builtAngle) {
+      const pop = this.flash.update(dt, this.camera, this.builtAngle.occluders);
+      if (pop) {
+        this.roundFlashBlinded = pop.blinded;
+        this.sound.playFlashPop(pop.blinded);
+        this.callbacks.onFlashPop(pop);
+      }
+    }
+
     // Phase updates
     if (this.phase === 'holding') {
       this.holdTimer += dt;
+
+      if (
+        this.roundPlannedFlashType &&
+        !this.flashLaunched &&
+        this.builtAngle &&
+        this.holdTimer >= this.flashLaunchAtSec
+      ) {
+        this.flashLaunched = true;
+        this.flash.launch(this.currentAngle, this.builtAngle, this.roundPlannedFlashType);
+        this.sound.playFlashTelegraph(this.roundPlannedFlashType);
+      }
+
       if (this.holdTimer >= this.holdDelaySeconds) {
         this.phase = 'active';
         this.movement.startSwing();
@@ -849,10 +904,9 @@ export class PeekerGameEngine {
       this.movement.update(dt);
       if (this.builtAngle) {
         const pos = this.builtAngle.getEnemyWorldPos(this.movement.state.offset);
-        this.enemyModel.updatePose(
+        this.enemyOrb.updatePose(
           dt,
           pos,
-          this.builtAngle.playerEyePos,
           this.movement.state.velocity,
           this.movement.state.strideDistance,
           this.movement.state.crouch
@@ -862,7 +916,7 @@ export class PeekerGameEngine {
     } else if (this.phase === 'round_end') {
       if (this.builtAngle) {
         const pos = this.builtAngle.getEnemyWorldPos(this.movement.state.offset);
-        this.enemyModel.updatePose(dt, pos, this.builtAngle.playerEyePos, 0, 0, 0);
+        this.enemyOrb.updatePose(dt, pos, 0, 0, 0);
       }
       this.roundEndTimer -= dt;
       if (this.roundEndTimer <= 0) {
@@ -874,10 +928,18 @@ export class PeekerGameEngine {
       }
     }
 
-    this.viewmodel.update(dt, this.zoomIndex > 0, this.isSniperScoped(), this.isReloading);
     this.effects.update(dt);
 
-    // Emit HUD updates cleanly (~20Hz during active timer or reload)
+    // 60fps smooth blind overlay + dynamic firing-error crosshair spread
+    const firingErrorPx = this.settings.crosshair.firingError
+      ? Math.min(22, this.bloomDeg * 7.5)
+      : 0;
+    this.callbacks.onFrameVisuals({
+      blindOpacity: this.flash.blindOpacity,
+      dodgeGlintOpacity: this.flash.dodgeGlintOpacity,
+      firingErrorPx,
+    });
+
     this.hudEmitAccum += dt;
     if (this.hudEmitAccum >= 0.045) {
       this.hudEmitAccum = 0;
@@ -891,8 +953,11 @@ export class PeekerGameEngine {
     this.phase = 'summary';
     this.mouseDownLeft = false;
     this.zoomIndex = 0;
+    this.fovPunchDeg = 0;
+    this.flash.reset();
     this.applyCameraFov();
     this.exitPointerLock();
+    this.callbacks.onFrameVisuals({ blindOpacity: 0, dodgeGlintOpacity: 0, firingErrorPx: 0 });
     const summary = computeSessionSummary(this.config, this.results);
     this.callbacks.onSessionComplete(summary);
     this.emitHud();

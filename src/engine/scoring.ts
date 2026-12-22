@@ -1,4 +1,4 @@
-import { RoundResult, SessionConfig, SessionSummary } from '../types';
+import { FlashType, RoundResult, SessionConfig, SessionSummary } from '../types';
 
 export function computeSessionSummary(
   config: SessionConfig,
@@ -12,8 +12,10 @@ export function computeSessionSummary(
       medianTtkMs: 0,
       bestTtkMs: 0,
       avgFirstShotMs: 0,
-      headshotKillRate: 0,
+      oneTapRate: 0,
       accuracy: 0,
+      flashesTotal: 0,
+      flashesDodged: 0,
       score: 0,
       grade: 'D',
       timestamp: Date.now(),
@@ -31,30 +33,27 @@ export function computeSessionSummary(
     results.reduce((acc, r) => acc + r.firstShotMs, 0) / results.length
   );
 
-  const hsKills = results.filter((r) => r.killedByHeadshot).length;
-  const headshotKillRate = Math.round((hsKills / results.length) * 100);
+  const oneTaps = results.filter((r) => r.shotsFired === 1).length;
+  const oneTapRate = Math.round((oneTaps / results.length) * 100);
 
   const totalShots = results.reduce((acc, r) => acc + r.shotsFired, 0);
   const totalHits = results.reduce((acc, r) => acc + r.hits, 0);
   const accuracy = totalShots > 0 ? Math.round((totalHits / totalShots) * 100) : 0;
 
-  // Score formula: speed is king (base from TTK) + headshot & precision bonus
-  // ~250ms avg TTK -> ~900+ base; ~450ms -> ~650; ~800ms -> ~350
+  const flashedRounds = results.filter((r) => r.flashType !== null);
+  const flashesTotal = flashedRounds.length;
+  const flashesDodged = flashedRounds.filter((r) => !r.flashBlinded).length;
+
   const speedPoints = Math.max(0, Math.round(1250 * Math.exp(-Math.max(0, avgTtkMs - 140) / 560)));
-  const hsBonus = Math.round(headshotKillRate * 1.5);
-  const accBonus = Math.round(accuracy * 0.8);
-  const score = speedPoints + hsBonus + accBonus;
+  const precisionBonus = Math.round(oneTapRate * 1.2 + accuracy * 0.9);
+  const flashBonus = flashesTotal > 0 ? Math.round((flashesDodged / flashesTotal) * 100) : 0;
+  const score = speedPoints + precisionBonus + flashBonus;
 
   let grade: SessionSummary['grade'] = 'D';
-  if (avgTtkMs <= 340 && headshotKillRate >= 60) grade = 'S';
+  if (avgTtkMs <= 340 && accuracy >= 50) grade = 'S';
   else if (avgTtkMs <= 460) grade = 'A';
   else if (avgTtkMs <= 640) grade = 'B';
-  else if (avgTtkMs <= 900) grade = 'C';
-
-  // For Operator (body-kill weapon), don't gate S-rank on HS%
-  if (config.weaponId === 'operator' && avgTtkMs <= 340) {
-    grade = 'S';
-  }
+  else if (avgTtkMs <= 920) grade = 'C';
 
   return {
     config,
@@ -63,8 +62,10 @@ export function computeSessionSummary(
     medianTtkMs,
     bestTtkMs,
     avgFirstShotMs,
-    headshotKillRate,
+    oneTapRate,
     accuracy,
+    flashesTotal,
+    flashesDodged,
     score,
     grade,
     timestamp: Date.now(),
@@ -81,5 +82,16 @@ export function formatSwingLabel(swingType: RoundResult['swingType']): string {
       return 'Jiggle → Wide';
     case 'jiggle-short':
       return 'Jiggle → Short';
+  }
+}
+
+export function formatFlashLabel(flashType: FlashType): string {
+  switch (flashType) {
+    case 'around':
+      return 'Around Wall';
+    case 'over':
+      return 'Over Wall';
+    case 'through':
+      return 'Through Wall';
   }
 }
