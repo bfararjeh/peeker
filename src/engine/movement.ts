@@ -1,17 +1,18 @@
 import { SwingPool, SwingType } from '../types';
 
 /**
- * Exact Valorant Ground Movement Constants (128-tick verified):
- * - Rifle run speed (Vandal / Phantom / Guardian): 5.40 m/s (540 UU/s)
- * - Ground acceleration: ~28 m/s^2 (0 -> 5.40 m/s in ~0.19s)
- * - Counter-strafe / friction deceleration to 0: ~52 m/s^2 (5.40 -> 0 in ~0.104s)
- * - Crouch speed: 2.10 m/s with lower crouch acceleration (~13 m/s^2), blended smoothly as crouch rises/drops
+ * Tuned Valorant Lateral Peek Physics:
+ * - Lateral peek speed: 4.65 m/s (matches real Valorant screen-space peek speed where
+ *   angled peek vectors & lack of early shoulder-clear make 5.4 m/s pure-90° feel overly fast)
+ * - Noticeable ground acceleration ramp: 19.5 m/s^2 (0 -> 4.65 m/s in ~0.24s)
+ * - Crouch speed: 2.0 m/s with slower crouch acceleration (9.5 m/s^2)
+ * - Crisp counter-strafe stop: 42.0 m/s^2 (~0.11s)
  */
-export const VALORANT_RUN_SPEED = 5.4;
-export const VALORANT_ACCEL = 28.0;
-export const VALORANT_CROUCH_ACCEL = 13.0;
-export const VALORANT_COUNTER_STRAFE_DECEL = 52.0;
-export const VALORANT_CROUCH_SPEED = 2.1;
+export const VALORANT_RUN_SPEED = 4.65;
+export const VALORANT_ACCEL = 19.5;
+export const VALORANT_CROUCH_ACCEL = 9.5;
+export const VALORANT_COUNTER_STRAFE_DECEL = 42.0;
+export const VALORANT_CROUCH_SPEED = 2.0;
 
 export interface MovementSegment {
   targetOffset: number;
@@ -50,16 +51,17 @@ export function buildPeekPlan(
   swingType: SwingType,
   maxWideDistance: number
 ): { startOffset: number; segments: MovementSegment[] } {
-  const clampedMaxWide = Math.max(2.0, Math.min(maxWideDistance, 3.3));
+  const clampedMaxWide = Math.max(1.85, Math.min(maxWideDistance, 2.95));
 
   if (swingType === 'wide') {
-    const startOffset = -randRange(1.65, 2.25);
-    const wideTarget = randRange(Math.min(2.0, clampedMaxWide * 0.74), clampedMaxWide);
+    // Starts close enough behind cover that you feel the smooth acceleration carry into the wide swing
+    const startOffset = -randRange(1.2, 1.65);
+    const wideTarget = randRange(Math.min(1.85, clampedMaxWide * 0.72), clampedMaxWide);
     const shouldCrouch = Math.random() < 0.22;
     const followStrafeDir = Math.random() < 0.5 ? -1 : 1;
     const strafeTarget = Math.max(
-      0.75,
-      Math.min(clampedMaxWide, wideTarget + followStrafeDir * randRange(0.75, 1.25))
+      0.65,
+      Math.min(clampedMaxWide, wideTarget + followStrafeDir * randRange(0.5, 0.85))
     );
     return {
       startOffset,
@@ -73,7 +75,7 @@ export function buildPeekPlan(
         {
           targetOffset: strafeTarget,
           speed: VALORANT_RUN_SPEED,
-          holdSeconds: randRange(0.5, 0.85),
+          holdSeconds: randRange(0.52, 0.88),
           crouchOnHold: false,
         },
         {
@@ -87,9 +89,10 @@ export function buildPeekPlan(
   }
 
   if (swingType === 'short') {
-    const startOffset = -randRange(0.85, 1.25);
-    const shortTarget = randRange(0.55, 1.0);
-    const followTarget = Math.min(clampedMaxWide, shortTarget + randRange(0.95, 1.5));
+    // Tight corner clear: starts close behind cover so acceleration and stop are both clearly readable
+    const startOffset = -randRange(0.6, 0.88);
+    const shortTarget = randRange(0.45, 0.85);
+    const followTarget = Math.min(clampedMaxWide, shortTarget + randRange(0.6, 1.05));
     return {
       startOffset,
       segments: [
@@ -106,7 +109,7 @@ export function buildPeekPlan(
           crouchOnHold: false,
         },
         {
-          targetOffset: shortTarget + 0.3,
+          targetOffset: shortTarget + 0.25,
           speed: VALORANT_RUN_SPEED,
           holdSeconds: 99,
           crouchOnHold: false,
@@ -115,17 +118,16 @@ export function buildPeekPlan(
     };
   }
 
-  // Authentic Valorant jiggle-peek:
-  // Starts tight behind the corner (-0.48..-0.65m) from 0 m/s, taps out very briefly (+0.08..+0.18m)
-  // so natural acceleration keeps the bait compact and readable, pulls back just behind cover
-  // (-0.55..-0.78m), pauses briefly, then commits to the wide or short swing!
-  const startOffset = -randRange(0.48, 0.65);
-  const baitExposure = randRange(0.08, 0.18);
-  const retreatOffset = -randRange(0.55, 0.78);
+  // Tight, compact Valorant jiggle-peek:
+  // Orb radius is 0.142m, so offset -0.02..+0.07 barely flashes half-to-3/4 of the orb past the corner
+  // before accelerating right back behind cover, pausing, and committing!
+  const startOffset = -randRange(0.38, 0.5);
+  const baitExposure = randRange(-0.02, 0.07);
+  const retreatOffset = -randRange(0.42, 0.58);
   const commitTarget =
     swingType === 'jiggle-wide'
-      ? randRange(Math.min(2.0, clampedMaxWide * 0.74), clampedMaxWide)
-      : randRange(0.55, 0.95);
+      ? randRange(Math.min(1.85, clampedMaxWide * 0.72), clampedMaxWide)
+      : randRange(0.45, 0.85);
 
   return {
     startOffset,
@@ -133,7 +135,7 @@ export function buildPeekPlan(
       {
         targetOffset: baitExposure,
         speed: VALORANT_RUN_SPEED,
-        holdSeconds: 0.04,
+        holdSeconds: 0.03,
         crouchOnHold: false,
       },
       {
@@ -149,7 +151,7 @@ export function buildPeekPlan(
         crouchOnHold: swingType === 'jiggle-wide' && Math.random() < 0.22,
       },
       {
-        targetOffset: Math.max(0.6, commitTarget - 0.85),
+        targetOffset: Math.max(0.55, commitTarget - 0.65),
         speed: VALORANT_RUN_SPEED,
         holdSeconds: 99,
         crouchOnHold: false,
@@ -167,7 +169,7 @@ export class EnemyMovementController {
   constructor(onFootstep?: () => void) {
     this.onFootstep = onFootstep;
     this.state = {
-      offset: -1.8,
+      offset: -1.4,
       velocity: 0,
       crouch: 0,
       active: false,
@@ -205,9 +207,9 @@ export class EnemyMovementController {
 
     const seg = this.segments[Math.min(this.state.segmentIndex, this.segments.length - 1)];
 
-    // Authentic Valorant crouch/uncrouch transition (~0.15s)
+    // Smooth crouch/uncrouch transition (~0.17s)
     const targetCrouch = this.state.holding && seg.crouchOnHold ? 1 : 0;
-    const crouchRate = 6.5;
+    const crouchRate = 5.8;
     if (this.state.crouch < targetCrouch) {
       this.state.crouch = Math.min(targetCrouch, this.state.crouch + crouchRate * dt);
     } else if (this.state.crouch > targetCrouch) {
@@ -257,13 +259,12 @@ export class EnemyMovementController {
         this.state.offset += this.state.velocity * dt;
       }
     } else {
-      // Smoothly blend max speed & acceleration with crouch state (no instant uncrouch snap!)
+      // Smoothly blend max speed & acceleration with crouch state
       const c = this.state.crouch;
       const maxSpeed = seg.speed * (1 - c) + VALORANT_CROUCH_SPEED * c;
       const groundAccel = VALORANT_ACCEL * (1 - c) + VALORANT_CROUCH_ACCEL * c;
       const desiredVel = dir * maxSpeed;
 
-      // Apply counter-strafe decel ONLY while braking down to 0, then normal groundAccel in new dir!
       const reversing = Math.sign(this.state.velocity) !== 0 && Math.sign(this.state.velocity) !== dir;
       if (reversing) {
         const brakeStep = VALORANT_COUNTER_STRAFE_DECEL * dt;
@@ -295,7 +296,7 @@ export class EnemyMovementController {
       const moved = Math.abs(this.state.offset - prevOffset);
       this.state.strideDistance += moved;
 
-      if (this.state.strideDistance - this.lastStepDistance >= 1.65 && Math.abs(this.state.velocity) > 3.2) {
+      if (this.state.strideDistance - this.lastStepDistance >= 1.55 && Math.abs(this.state.velocity) > 2.9) {
         this.lastStepDistance = this.state.strideDistance;
         this.onFootstep?.();
       }
