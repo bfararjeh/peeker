@@ -400,9 +400,9 @@ export class AppUI {
     const angleOptions = `
       <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length} spots · mixed ranges)</option>
       <optgroup label="By Range">
-        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close Angles (${closeCount} spots · 9–13m)</option>
-        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid Angles (${midCount} spots · 16–23m)</option>
-        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far Angles (${farCount} spots · 31–36m)</option>
+        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close Angles (${closeCount} spots · 12–16m)</option>
+        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid Angles (${midCount} spots · 18–25m)</option>
+        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far Angles (${farCount} spots · 32–38m)</option>
         <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated Angles (${elevCount} spots · Heaven / Mail / Belt)</option>
       </optgroup>
       <optgroup label="Specific Angle">

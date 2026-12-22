@@ -15,7 +15,7 @@ import {
 } from '../types';
 import { SoundEngine } from './audio';
 import { EffectsManager } from './effects';
-import { FlashController, FlashPopResult } from './flash';
+import { FLASH_POP_SECONDS, FlashController, FlashPopResult } from './flash';
 import { EnemyMovementController, pickSwingType } from './movement';
 import { computeSessionSummary } from './scoring';
 
@@ -231,7 +231,7 @@ export class PeekerGameEngine {
   }
 
   private computeBaseVfovDeg(aspect: number): number {
-    const clampedAspect = Math.max(1.25, Math.min(1.85, aspect));
+    const clampedAspect = Math.max(1.2, Math.min(2.1, aspect));
     const halfHfovRad = THREE.MathUtils.degToRad(VALORANT_HFOV_DEG * 0.5);
     return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfHfovRad) / clampedAspect));
   }
@@ -287,15 +287,31 @@ export class PeekerGameEngine {
   public requestPointerLock(): void {
     try {
       if (document.pointerLockElement !== this.canvas) {
-        const res = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+        // Request unadjusted raw mouse input (matches Valorant RawInputBuffer, bypassing OS accel!)
+        const canvasWithOpts = this.canvas as HTMLCanvasElement & {
+          requestPointerLock: (options?: { unadjustedMovement?: boolean }) => Promise<void> | void;
+        };
+        const res = canvasWithOpts.requestPointerLock({ unadjustedMovement: true });
         if (res && typeof res.catch === 'function') {
           res.catch(() => {
-            // Ignore pointer lock rejection in restricted/unfocused contexts
+            // Fallback for browsers that don't support unadjustedMovement
+            try {
+              const fallback = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+              if (fallback && typeof fallback.catch === 'function') {
+                fallback.catch(() => {});
+              }
+            } catch {
+              // Ignore
+            }
           });
         }
       }
     } catch {
-      // Ignore pointer lock rejection
+      try {
+        this.canvas.requestPointerLock();
+      } catch {
+        // Ignore pointer lock rejection
+      }
     }
   }
 
@@ -439,9 +455,9 @@ export class PeekerGameEngine {
     this.roundFlashBlinded = false;
     if (this.flash.shouldTriggerFlash(this.config.flashMode)) {
       this.roundPlannedFlashType = this.flash.pickFlashType(angle);
-      // Give player 0.8s..2.0s hold before flash launches, then orb swings right behind the flash pop!
-      this.flashLaunchAtSec = 0.85 + Math.random() * 1.25;
-      this.holdDelaySeconds = this.flashLaunchAtSec + 0.65 + Math.random() * 0.25;
+      // Flash appears after 0.85..2.0s hold, pops after exact FLASH_POP_SECONDS (0.52s), then orb swings right behind it
+      this.flashLaunchAtSec = 0.85 + Math.random() * 1.15;
+      this.holdDelaySeconds = this.flashLaunchAtSec + FLASH_POP_SECONDS + 0.08 + Math.random() * 0.16;
     } else {
       this.roundPlannedFlashType = null;
       this.flashLaunchAtSec = 999;
@@ -525,15 +541,10 @@ export class PeekerGameEngine {
       return;
     }
 
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    const baseVfovDeg = this.computeBaseVfovDeg(aspect);
+    // Exact Valorant yaw/pitch conversion: 0.07 deg/count * sens, scoped scaled strictly by 1 / zoom
+    // (invariant to momentary shot FOV punch!)
     const zoom = this.getCurrentZoom();
-    let sensScale = 1.0;
-    if (zoom > 1.001) {
-      const baseTan = Math.tan(THREE.MathUtils.degToRad(baseVfovDeg * 0.5));
-      const curTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
-      sensScale = (curTan / baseTan) * this.settings.scopedSensitivityMultiplier;
-    }
+    const sensScale = zoom > 1.001 ? (1 / zoom) * this.settings.scopedSensitivityMultiplier : 1.0;
 
     const degPerCount = VALORANT_DEG_PER_COUNT * this.settings.sensitivity * sensScale;
     const radPerCount = THREE.MathUtils.degToRad(degPerCount);
