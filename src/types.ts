@@ -57,25 +57,27 @@ export interface WeaponSpec {
   category: 'Rifle' | 'Sidearm' | 'Sniper';
   magSize: number;
   fireRate: number; // Rounds per second
-  adsFireRateMultiplier: number;
+  adsFireRate: number; // Exact ADS rounds per second (e.g. Vandal 8.775)
   automatic: boolean;
   reloadSeconds: number;
-  /** First-bullet spread std-dev radius in degrees (center-weighted Gaussian) */
+  /** First-bullet spread std-dev in degrees (center-weighted Gaussian) */
   hipSpreadDeg: number;
   adsSpreadDeg: number;
   /** Zoom multipliers cycled by right-click. Empty for no zoom. */
   zoomLevels: number[];
   isSniperScope: boolean;
-  /** Camera recoil pitch kick per shot (degrees) */
-  recoilPitchDeg: number;
-  /** Additional bullet climb above crosshair during sustained spray (Valorant recoil feel!) */
-  bulletClimbRatio: number;
-  /** Max accumulated recoil pitch (degrees) */
-  maxRecoilPitchDeg: number;
-  /** Horizontal recoil yaw amplitude after initial vertical climb (degrees) */
-  recoilYawDeg: number;
-  /** Number of initial shots that climb mostly vertically */
-  verticalShots: number;
+  /** Per-shot cumulative vertical bullet recoil curve in degrees (index = shotIndex 0..N) */
+  verticalBulletCurveDeg: number[];
+  /** Plateau vertical bullet recoil (degrees) once past verticalBulletCurveDeg */
+  maxBulletPitchDeg: number;
+  /** Fraction of bullet recoil shown as camera kick on hipfire (ADS tracks ~100%) */
+  hipCameraPitchRatio: number;
+  /** Instant visual punch added to camera pitch on each shot (degrees) */
+  cameraPunchPitchDeg: number;
+  /** Horizontal T-spray sway amplitude after vertical climb phase (degrees) */
+  sprayYawAmplitudeDeg: number;
+  /** Shot index where horizontal T-spray begins */
+  horizontalStartShot: number;
   /** Delay before recoil starts recovering after last shot (seconds) */
   recoveryDelaySec: number;
   /** Time in seconds for full recoil & spread recovery */
@@ -83,7 +85,7 @@ export interface WeaponSpec {
   /** Dynamic bloom added per shot (degrees) */
   bloomPerShotDeg: number;
   maxBloomDeg: number;
-  /** Brief FOV punch on shot (degrees) for tactile Valorant feedback */
+  /** Brief FOV punch on shot (degrees) */
   fovPunchDeg: number;
   damageBands: DamageFalloffBand[];
   summary: string;

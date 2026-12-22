@@ -1,60 +1,32 @@
 import { FlashType, WeaponId } from '../types';
 
-export type SoundSlot =
-  | 'vandal'
-  | 'sheriff'
-  | 'operator'
-  | 'headshot'
-  | 'kill'
-  | 'flash_telegraph'
-  | 'flash_pop'
-  | 'scope'
-  | 'reload'
-  | 'footstep';
+const BUNDLED_CLIPS = {
+  vandal: ['/sounds/vandal_1.mp3', '/sounds/vandal_2.mp3', '/sounds/vandal_3.mp3'],
+  sheriff: ['/sounds/sheriff_1.mp3', '/sounds/sheriff_2.mp3'],
+  operator: ['/sounds/operator_1.mp3', '/sounds/operator_2.mp3'],
+  kill: ['/sounds/kill.mp3'],
+  flash_pop: ['/sounds/flash_pop.mp3'],
+} as const;
 
-export const SOUND_SLOTS: SoundSlot[] = [
-  'vandal',
-  'sheriff',
-  'operator',
-  'headshot',
-  'kill',
-  'flash_telegraph',
-  'flash_pop',
-  'scope',
-  'reload',
-  'footstep',
-];
-
-const SUPPORTED_EXTS = ['wav', 'mp3', 'ogg'];
+type ClipGroup = keyof typeof BUNDLED_CLIPS;
 
 /**
- * Dual-mode Web Audio engine:
- * 1. Real Sound Pack mode: automatically checks `/sounds/<slot>.{wav,mp3,ogg}` (in `public/sounds/`)
- *    and supports runtime local file import from Settings for zero-latency real Valorant audio clips.
- * 2. Acoustic Synth fallback: soft-clipped WaveShaper saturation + procedural concrete-corridor
- *    ConvolverNode room tail so weapons, headshot dinks, and flashes sound punchy out of the box.
+ * Real Valorant Web Audio playback engine:
+ * - Preloads zero-latency decoded AudioBuffers from `/sounds/` (Vandal, Sheriff, Operator, Kill, Flash)
+ * - Cycles non-repeating single-shot variations with subtle natural micro-pitch jitter
+ * - Applies low-pass muffling to dodged flashes vs full crisp burst on blind
+ * - Lightweight synth cues for scope click, reload, footsteps, flash telegraph, and non-lethal dink
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private shaperCurve: Float32Array<ArrayBuffer> | null = null;
-  private reverbNode: ConvolverNode | null = null;
-  private reverbSend: GainNode | null = null;
+  private buffers = new Map<ClipGroup, AudioBuffer[]>();
+  private lastIndex = new Map<ClipGroup, number>();
   private volume = 0.7;
-
-  private customBuffers = new Map<SoundSlot, AudioBuffer>();
-  private triedPublicLoad = false;
+  private preloadStarted = false;
 
   public setVolume(vol: number): void {
     this.volume = Math.max(0, Math.min(1, vol));
-  }
-
-  public getLoadedCustomSlots(): SoundSlot[] {
-    return Array.from(this.customBuffers.keys());
-  }
-
-  public clearCustomSounds(): void {
-    this.customBuffers.clear();
   }
 
   public unlock(): void {
@@ -63,114 +35,91 @@ export class SoundEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
-      this.noiseBuffer = this.createNoiseBuffer(this.ctx, 1.5);
-      this.shaperCurve = this.createSoftClipCurve(2.6);
-      this.setupReverb(this.ctx);
+      this.noiseBuffer = this.createNoiseBuffer(this.ctx, 1.0);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
-    if (!this.triedPublicLoad) {
-      this.triedPublicLoad = true;
-      void this.loadPublicSoundPack();
+    if (!this.preloadStarted) {
+      this.preloadStarted = true;
+      void this.preloadAll();
     }
   }
 
-  /**
-   * Attempts to load any user-supplied clips dropped into `public/sounds/`
-   * (e.g. `public/sounds/vandal.wav`, `public/sounds/kill.mp3`).
-   */
-  public async loadPublicSoundPack(): Promise<SoundSlot[]> {
-    const ctx = this.ensureReady(true);
-    if (!ctx) return [];
+  private async preloadAll(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
 
-    const loaded: SoundSlot[] = [];
+    const groups = Object.keys(BUNDLED_CLIPS) as ClipGroup[];
     await Promise.all(
-      SOUND_SLOTS.map(async (slot) => {
-        if (this.customBuffers.has(slot)) return;
-        for (const ext of SUPPORTED_EXTS) {
+      groups.map(async (group) => {
+        const urls = BUNDLED_CLIPS[group];
+        const decodedList: AudioBuffer[] = [];
+        for (const url of urls) {
           try {
-            const resp = await fetch(`/sounds/${slot}.${ext}`);
+            const resp = await fetch(url);
             if (!resp.ok) continue;
-            const contentType = resp.headers.get('content-type') ?? '';
-            // Vite SPA fallback serves text/html for missing files — skip non-audio responses
-            if (contentType.includes('text/html')) continue;
             const arr = await resp.arrayBuffer();
             const decoded = await ctx.decodeAudioData(arr);
-            this.customBuffers.set(slot, decoded);
-            loaded.push(slot);
-            break;
+            decodedList.push(decoded);
           } catch {
-            // Try next extension
+            // Skip failed fetch
           }
+        }
+        if (decodedList.length > 0) {
+          this.buffers.set(group, decodedList);
         }
       })
     );
-    return loaded;
   }
 
-  /**
-   * Imports local audio files chosen via `<input type="file" multiple>`,
-   * matching filenames like `vandal.mp3`, `valorant_headshot.wav`, `kill_sound.ogg`, etc.
-   */
-  public async importLocalFiles(files: FileList | File[]): Promise<SoundSlot[]> {
-    this.unlock();
-    const ctx = this.ensureReady(true);
-    if (!ctx) return [];
-
-    const matched: SoundSlot[] = [];
-    for (const file of Array.from(files)) {
-      const slot = this.matchFilenameToSlot(file.name);
-      if (!slot) continue;
-      try {
-        const arr = await file.arrayBuffer();
-        const decoded = await ctx.decodeAudioData(arr);
-        this.customBuffers.set(slot, decoded);
-        matched.push(slot);
-      } catch {
-        // Ignore unreadable audio file
-      }
+  private ensureReady(): AudioContext | null {
+    if (this.volume <= 0.001) return null;
+    if (!this.ctx) this.unlock();
+    if (!this.ctx) return null;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
     }
-    return matched;
+    return this.ctx;
   }
 
-  private matchFilenameToSlot(filename: string): SoundSlot | null {
-    const base = filename.toLowerCase().replace(/\.[^.]+$/, '');
-    // Exact match first
-    for (const slot of SOUND_SLOTS) {
-      if (base === slot) return slot;
-    }
-    // Common keyword match (e.g. "vandal_shot.wav", "hs_dink.mp3", "op.wav")
-    if (base.includes('vandal')) return 'vandal';
-    if (base.includes('sheriff')) return 'sheriff';
-    if (base.includes('operator') || base === 'op' || base.includes('awp')) return 'operator';
-    if (base.includes('headshot') || base.includes('dink') || base === 'hs') return 'headshot';
-    if (base.includes('kill') || base.includes('ace')) return 'kill';
-    if (base.includes('flash') && (base.includes('warn') || base.includes('telegraph') || base.includes('throw'))) {
-      return 'flash_telegraph';
-    }
-    if (base.includes('flash') || base.includes('blind')) return 'flash_pop';
-    if (base.includes('scope') || base.includes('zoom') || base.includes('ads')) return 'scope';
-    if (base.includes('reload')) return 'reload';
-    if (base.includes('step') || base.includes('foot')) return 'footstep';
-    return null;
-  }
-
-  private playCustomBuffer(slot: SoundSlot, gainScale = 0.85, rateJitter = 0.02): boolean {
-    const buf = this.customBuffers.get(slot);
-    if (!buf) return false;
+  private playBuffer(
+    group: ClipGroup,
+    gainScale: number,
+    rateJitter = 0.012,
+    lowpassHz?: number
+  ): boolean {
+    const list = this.buffers.get(group);
+    if (!list || list.length === 0) return false;
     const ctx = this.ensureReady();
     if (!ctx) return true;
 
+    let idx = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && idx === this.lastIndex.get(group)) {
+      idx = (idx + 1) % list.length;
+    }
+    this.lastIndex.set(group, idx);
+
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = list[idx];
     if (rateJitter > 0) {
       src.playbackRate.value = 1 + (Math.random() - 0.5) * 2 * rateJitter;
     }
-    const g = ctx.createGain();
-    g.gain.value = this.volume * gainScale;
-    src.connect(g);
-    g.connect(ctx.destination);
+
+    const gain = ctx.createGain();
+    gain.gain.value = this.volume * gainScale;
+
+    if (lowpassHz) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = lowpassHz;
+      src.connect(filter);
+      filter.connect(gain);
+    } else {
+      src.connect(gain);
+    }
+
+    gain.connect(ctx.destination);
     src.start(ctx.currentTime);
     return true;
   }
@@ -186,287 +135,98 @@ export class SoundEngine {
     return buffer;
   }
 
-  private createSoftClipCurve(drive: number): Float32Array<ArrayBuffer> {
-    const samples = 512;
-    const curve = new Float32Array(new ArrayBuffer(samples * 4));
-    for (let i = 0; i < samples; i++) {
-      const x = (i * 2) / samples - 1;
-      curve[i] = Math.tanh(x * drive);
-    }
-    return curve;
-  }
-
-  /** Short procedural concrete-corridor room impulse for realistic tactical gunfire tail */
-  private setupReverb(ctx: AudioContext): void {
-    const len = Math.floor(ctx.sampleRate * 0.34);
-    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const data = ir.getChannelData(ch);
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        const env = Math.pow(1 - t, 3.2);
-        data[i] = (Math.random() * 2 - 1) * env * 0.55;
-      }
-    }
-    this.reverbNode = ctx.createConvolver();
-    this.reverbNode.buffer = ir;
-    this.reverbSend = ctx.createGain();
-    this.reverbSend.gain.value = 0.24;
-    this.reverbSend.connect(this.reverbNode);
-    this.reverbNode.connect(ctx.destination);
-  }
-
-  private ensureReady(allowSilent = false): AudioContext | null {
-    if (!allowSilent && this.volume <= 0.001) return null;
-    if (!this.ctx) this.unlock();
-    if (!this.ctx) return null;
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
-    return this.ctx;
-  }
-
-  private createGunBus(ctx: AudioContext, level: number, reverbMix: number): GainNode {
-    const input = ctx.createGain();
-    const shaper = ctx.createWaveShaper();
-    if (this.shaperCurve) shaper.curve = this.shaperCurve;
-    shaper.oversample = '2x';
-
-    const out = ctx.createGain();
-    out.gain.value = this.volume * level;
-
-    input.connect(shaper);
-    shaper.connect(out);
-    out.connect(ctx.destination);
-
-    if (this.reverbSend && reverbMix > 0) {
-      const send = ctx.createGain();
-      send.gain.value = reverbMix;
-      out.connect(send);
-      send.connect(this.reverbSend);
-    }
-    return input;
-  }
-
-  private addNoiseLayer(
-    ctx: AudioContext,
-    dest: AudioNode,
-    now: number,
-    filterType: BiquadFilterType,
-    freqStart: number,
-    freqEnd: number,
-    q: number,
-    gainPeak: number,
-    decaySec: number
-  ): void {
-    if (!this.noiseBuffer) return;
-    const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = filterType;
-    filter.frequency.setValueAtTime(freqStart, now);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + decaySec);
-    filter.Q.value = q;
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gainPeak, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + decaySec);
-
-    src.connect(filter);
-    filter.connect(g);
-    g.connect(dest);
-    src.start(now);
-    src.stop(now + decaySec + 0.04);
-  }
-
-  private addOscLayer(
-    ctx: AudioContext,
-    dest: AudioNode,
-    now: number,
-    type: OscillatorType,
-    freqStart: number,
-    freqEnd: number,
-    gainPeak: number,
-    decaySec: number
-  ): void {
-    const osc = ctx.createOscillator();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freqStart, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + decaySec);
-
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(gainPeak, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + decaySec);
-
-    osc.connect(g);
-    g.connect(dest);
-    osc.start(now);
-    osc.stop(now + decaySec + 0.02);
-  }
-
   public playGunshot(weaponId: WeaponId): void {
-    if (this.playCustomBuffer(weaponId, 0.85, 0.02)) return;
-
-    const ctx = this.ensureReady();
-    if (!ctx || !this.noiseBuffer) return;
-    const now = ctx.currentTime;
-
-    if (weaponId === 'vandal') {
-      // Heavy saturated AK-style Vandal: tight low-mid punch + dry upper-mid crack + mechanical bolt snap
-      const bus = this.createGunBus(ctx, 0.48, 0.35);
-      this.addNoiseLayer(ctx, bus, now, 'bandpass', 2400, 420, 0.85, 1.35, 0.14);
-      this.addNoiseLayer(ctx, bus, now, 'highpass', 3800, 1400, 0.7, 0.55, 0.038);
-      this.addOscLayer(ctx, bus, now, 'triangle', 195, 42, 1.3, 0.088);
-      this.addOscLayer(ctx, bus, now, 'sawtooth', 460, 125, 0.38, 0.032);
-    } else if (weaponId === 'sheriff') {
-      // Hand-cannon Sheriff: saturated barking transient + deep chest thump + resonant tail
-      const bus = this.createGunBus(ctx, 0.52, 0.48);
-      this.addNoiseLayer(ctx, bus, now, 'bandpass', 1950, 290, 0.7, 1.45, 0.22);
-      this.addNoiseLayer(ctx, bus, now, 'highpass', 3000, 880, 0.9, 0.65, 0.055);
-      this.addOscLayer(ctx, bus, now, 'sawtooth', 240, 44, 1.05, 0.13);
-      this.addOscLayer(ctx, bus, now, 'triangle', 780, 185, 0.35, 0.048);
-    } else {
-      // Thunderous Operator: huge sub-drop + supersonic whip + long hall tail + mechanical bolt cycle
-      const bus = this.createGunBus(ctx, 0.6, 0.65);
-      this.addNoiseLayer(ctx, bus, now, 'lowpass', 3400, 210, 0.6, 1.65, 0.46);
-      this.addNoiseLayer(ctx, bus, now, 'highpass', 2600, 900, 0.8, 0.75, 0.1);
-      this.addOscLayer(ctx, bus, now, 'sawtooth', 148, 26, 1.35, 0.24);
-      this.addOscLayer(ctx, bus, now, 'sine', 78, 24, 1.25, 0.32);
-      this.scheduleClick(ctx, now + 0.56, 980, 0.13);
-      this.scheduleClick(ctx, now + 0.79, 1340, 0.11);
-    }
+    const gain = weaponId === 'operator' ? 0.92 : weaponId === 'sheriff' ? 0.88 : 0.82;
+    this.playBuffer(weaponId, gain, 0.012);
   }
 
-  public playHit(isHeadshot: boolean): void {
-    if (isHeadshot && this.playCustomBuffer('headshot', 0.9, 0.015)) return;
+  public playHit(isHeadshot: boolean, killed: boolean): void {
+    // On a lethal shot, let the real Valorant kill sound shine without stacking synthetic dink noise
+    if (killed) return;
 
     const ctx = this.ensureReady();
     if (!ctx) return;
     const now = ctx.currentTime;
 
     if (isHeadshot) {
-      const master = ctx.createGain();
-      master.gain.value = this.volume * 0.42;
-      master.connect(ctx.destination);
-      this.addOscLayer(ctx, master, now, 'triangle', 2740, 2020, 0.88, 0.095);
-      this.addOscLayer(ctx, master, now, 'sine', 4200, 3180, 0.58, 0.085);
-      this.addNoiseLayer(ctx, master, now, 'bandpass', 5400, 2300, 2.1, 0.65, 0.045);
-    } else {
-      const master = ctx.createGain();
-      master.gain.value = this.volume * 0.3;
-      master.connect(ctx.destination);
-      this.addOscLayer(ctx, master, now, 'sine', 340, 110, 0.8, 0.065);
-    }
-  }
-
-  public playKill(isHeadshot: boolean): void {
-    if (this.playCustomBuffer('kill', 0.88, 0.0)) return;
-
-    const ctx = this.ensureReady();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const notes = isHeadshot ? [659.25, 987.77, 1318.51] : [523.25, 783.99];
-    notes.forEach((freq, idx) => {
-      const start = now + idx * 0.042;
+      // Crisp non-lethal dink (e.g. Sheriff 145 beyond 30m)
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, start);
-      g.gain.setValueAtTime(this.volume * 0.24, start);
-      g.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+      osc.frequency.setValueAtTime(2720, now);
+      osc.frequency.exponentialRampToValueAtTime(1950, now + 0.09);
+      g.gain.setValueAtTime(this.volume * 0.34, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
       osc.connect(g);
       g.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.3);
-    });
-  }
-
-  public playFlashTelegraph(flashType: FlashType): void {
-    if (this.playCustomBuffer('flash_telegraph', 0.8, 0.02)) return;
-
-    const ctx = this.ensureReady();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const master = ctx.createGain();
-    master.gain.value = this.volume * 0.42;
-    master.connect(ctx.destination);
-
-    if (flashType === 'through') {
-      this.addOscLayer(ctx, master, now, 'sawtooth', 165, 760, 0.38, 0.48);
-      this.addNoiseLayer(ctx, master, now, 'bandpass', 900, 3200, 2.2, 0.44, 0.46);
-    } else if (flashType === 'around') {
-      this.addOscLayer(ctx, master, now, 'sine', 640, 1720, 0.34, 0.44);
-      this.addNoiseLayer(ctx, master, now, 'bandpass', 1400, 3600, 2.4, 0.34, 0.4);
-    } else {
-      this.scheduleClick(ctx, now, 1850, 0.16);
-      this.addOscLayer(ctx, master, now + 0.05, 'sine', 880, 2100, 0.28, 0.45);
+      osc.start(now);
+      osc.stop(now + 0.1);
     }
   }
 
-  public playFlashPop(blinded: boolean): void {
-    if (this.playCustomBuffer('flash_pop', blinded ? 0.9 : 0.32, 0.01)) return;
+  public playKill(): void {
+    this.playBuffer('kill', 0.9, 0.0);
+  }
 
+  public playFlashTelegraph(flashType: FlashType): void {
     const ctx = this.ensureReady();
-    if (!ctx) return;
+    if (!ctx || !this.noiseBuffer) return;
     const now = ctx.currentTime;
 
     const master = ctx.createGain();
-    master.gain.value = this.volume * (blinded ? 0.54 : 0.24);
+    master.gain.value = this.volume * 0.32;
     master.connect(ctx.destination);
 
-    this.addNoiseLayer(
-      ctx,
-      master,
-      now,
-      blinded ? 'highpass' : 'lowpass',
-      blinded ? 1200 : 850,
-      260,
-      0.8,
-      1.0,
-      blinded ? 0.32 : 0.14
-    );
-    this.addOscLayer(ctx, master, now, 'sine', blinded ? 920 : 420, 90, 0.75, 0.18);
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    if (flashType === 'through') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(175, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.45);
+    } else if (flashType === 'over') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(860, now);
+      osc.frequency.exponentialRampToValueAtTime(2050, now + 0.45);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.exponentialRampToValueAtTime(1680, now + 0.42);
+    }
+    g.gain.setValueAtTime(0.35, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    osc.connect(g);
+    g.connect(master);
+    osc.start(now);
+    osc.stop(now + 0.48);
+  }
 
+  public playFlashPop(blinded: boolean): void {
+    // Real Valorant flash sound: full crisp burst on blind, muffled low-pass when dodged!
     if (blinded) {
-      const ring = ctx.createOscillator();
-      const ringGain = ctx.createGain();
-      ring.type = 'sine';
-      ring.frequency.setValueAtTime(3400, now);
-      ring.frequency.exponentialRampToValueAtTime(2950, now + 1.55);
-      ringGain.gain.setValueAtTime(0.15, now);
-      ringGain.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
-      ring.connect(ringGain);
-      ringGain.connect(master);
-      ring.start(now);
-      ring.stop(now + 1.65);
+      this.playBuffer('flash_pop', 0.92, 0.0);
+    } else {
+      this.playBuffer('flash_pop', 0.32, 0.01, 950);
     }
   }
 
   public playScopeToggle(zoomed: boolean): void {
-    if (this.playCustomBuffer('scope', 0.6, 0.0)) return;
     const ctx = this.ensureReady();
     if (!ctx) return;
-    this.scheduleClick(ctx, ctx.currentTime, zoomed ? 1600 : 980, 0.15);
+    this.scheduleClick(ctx, ctx.currentTime, zoomed ? 1600 : 980, 0.14);
   }
 
   public playReload(): void {
-    if (this.playCustomBuffer('reload', 0.75, 0.0)) return;
     const ctx = this.ensureReady();
     if (!ctx) return;
     const now = ctx.currentTime;
-    this.scheduleClick(ctx, now + 0.05, 620, 0.15);
-    this.scheduleClick(ctx, now + 0.45, 920, 0.14);
+    this.scheduleClick(ctx, now + 0.05, 620, 0.14);
+    this.scheduleClick(ctx, now + 0.45, 920, 0.13);
   }
 
   public playFootstep(distanceMeters: number): void {
-    const atten = Math.max(0.06, Math.min(0.32, 3.4 / Math.max(6, distanceMeters)));
-    if (this.playCustomBuffer('footstep', atten, 0.06)) return;
-
     const ctx = this.ensureReady();
     if (!ctx || !this.noiseBuffer) return;
+    const atten = Math.max(0.04, Math.min(0.24, 3.0 / Math.max(6, distanceMeters)));
     const now = ctx.currentTime;
     const noise = ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;

@@ -130,11 +130,15 @@ export class PeekerGameEngine {
   private roundHeadshots = 0;
   private roundTotalDamage = 0;
 
-  // FPS camera orientation & Valorant recoil state
+  // FPS camera orientation & dual-curve Valorant recoil state
   private baseYaw = 0;
   private basePitch = 0;
-  private recoilPitch = 0;
-  private recoilYaw = 0;
+  private cameraRecoilPitch = 0;
+  private cameraRecoilYaw = 0;
+  private cameraPunchPitch = 0;
+  private bulletRecoilPitch = 0;
+  private bulletRecoilYaw = 0;
+  private sprayPhaseSign = 1;
   private recoilShotsCount = 0;
   private bloomDeg = 0;
   private timeSinceLastShot = 99;
@@ -397,8 +401,11 @@ export class PeekerGameEngine {
       .normalize();
     this.baseYaw = Math.atan2(-dir.x, -dir.z);
     this.basePitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95));
-    this.recoilPitch = 0;
-    this.recoilYaw = 0;
+    this.cameraRecoilPitch = 0;
+    this.cameraRecoilYaw = 0;
+    this.cameraPunchPitch = 0;
+    this.bulletRecoilPitch = 0;
+    this.bulletRecoilYaw = 0;
     this.recoilShotsCount = 0;
     this.bloomDeg = 0;
     this.timeSinceLastShot = 99;
@@ -469,11 +476,11 @@ export class PeekerGameEngine {
 
   private applyCameraRotation(): void {
     const totalPitch = THREE.MathUtils.clamp(
-      this.basePitch + this.recoilPitch,
+      this.basePitch + this.cameraRecoilPitch + this.cameraPunchPitch,
       -Math.PI * 0.47,
       Math.PI * 0.47
     );
-    this.camera.rotation.y = this.baseYaw + this.recoilYaw;
+    this.camera.rotation.y = this.baseYaw + this.cameraRecoilYaw;
     this.camera.rotation.x = totalPitch;
     this.camera.rotation.z = 0;
   }
@@ -489,6 +496,7 @@ export class PeekerGameEngine {
   }
 
   private bindEvents(): void {
+    window.addEventListener('pointerdown', () => this.sound.unlock(), { once: true });
     window.addEventListener('resize', this.onResize);
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mousedown', this.onMouseDown);
@@ -610,7 +618,7 @@ export class PeekerGameEngine {
 
     const weapon = this.getWeapon();
     const isZoomed = this.zoomIndex > 0;
-    const effectiveRps = weapon.fireRate * (isZoomed ? weapon.adsFireRateMultiplier : 1.0);
+    const effectiveRps = isZoomed ? weapon.adsFireRate : weapon.fireRate;
     this.fireCooldown = 1 / effectiveRps;
     this.timeSinceLastShot = 0;
     this.ammo--;
@@ -626,19 +634,26 @@ export class PeekerGameEngine {
     this.fovPunchDeg = Math.min(2.2, this.fovPunchDeg + weapon.fovPunchDeg);
     this.applyCameraFov();
 
-    // Authentic Valorant center-weighted Gaussian spread + spray bullet climb above crosshair on hipfire!
+    // Compute exact Valorant shot direction:
+    // Shot 0 uses pure first-shot accuracy; subsequent shots before full reset follow the
+    // weapon's dual-curve bullet recoil (rising above crosshair on hipfire, tracking crosshair in ADS!)
     const baseSpread = isZoomed ? weapon.adsSpreadDeg : weapon.hipSpreadDeg;
     const totalSpreadDeg = baseSpread + this.bloomDeg;
-    const sigmaRad = THREE.MathUtils.degToRad(totalSpreadDeg * 0.52);
+    const sigmaRad = THREE.MathUtils.degToRad(totalSpreadDeg * 0.55);
 
     const spreadX = gaussianRand() * sigmaRad;
-    // In Valorant hipfire sprays, bullets climb above the crosshair after shot 1; in ADS crosshair tracks bullets
-    const sprayBulletClimb =
-      !isZoomed && this.recoilShotsCount > 0 ? this.recoilPitch * weapon.bulletClimbRatio : 0;
-    const spreadY = gaussianRand() * sigmaRad + sprayBulletClimb;
+    const spreadY = gaussianRand() * sigmaRad;
+
+    // Extra bullet offset above/beside the camera's current visual crosshair
+    const extraBulletPitch = Math.max(0, this.bulletRecoilPitch - this.cameraRecoilPitch);
+    const extraBulletYaw = this.bulletRecoilYaw - this.cameraRecoilYaw;
 
     this.camera.updateMatrixWorld(true);
-    const shotDir = new THREE.Vector3(Math.tan(spreadX), Math.tan(spreadY), -1).normalize();
+    const shotDir = new THREE.Vector3(
+      Math.tan(spreadX - extraBulletYaw),
+      Math.tan(spreadY + extraBulletPitch),
+      -1
+    ).normalize();
     shotDir.applyQuaternion(this.camera.quaternion);
 
     const origin = this.camera.position.clone();
@@ -681,24 +696,48 @@ export class PeekerGameEngine {
       .add(origin);
     this.effects.spawnTracer(tracerOrigin, hitPoint);
 
-    // Apply Valorant recoil & bloom AFTER computing this shot's ray
+    // Advance Valorant dual-curve recoil AFTER firing this shot
+    if (this.recoilShotsCount === 0) {
+      // Randomize initial T-spray horizontal sweep side per spray (just like Valorant!)
+      this.sprayPhaseSign = Math.random() < 0.5 ? 1 : -1;
+    }
     this.recoilShotsCount++;
-    const adsScale = isZoomed ? 0.78 : 1.0;
-    const pitchKickRad = THREE.MathUtils.degToRad(weapon.recoilPitchDeg * adsScale);
-    const maxPitchRad = THREE.MathUtils.degToRad(weapon.maxRecoilPitchDeg);
-    this.recoilPitch = Math.min(maxPitchRad, this.recoilPitch + pitchKickRad);
 
-    if (this.recoilShotsCount > weapon.verticalShots) {
-      const yawAmp = THREE.MathUtils.degToRad(weapon.recoilYawDeg * adsScale);
-      const swayDir = Math.sin(this.recoilShotsCount * 0.92) >= 0 ? 1 : -1;
-      this.recoilYaw = THREE.MathUtils.clamp(
-        this.recoilYaw + swayDir * yawAmp * (0.45 + Math.random() * 0.55),
-        -THREE.MathUtils.degToRad(2.5),
-        THREE.MathUtils.degToRad(2.5)
-      );
+    const adsRecoilScale = isZoomed ? 0.85 : 1.0;
+    const curve = weapon.verticalBulletCurveDeg;
+    const nextIdx = Math.min(this.recoilShotsCount, curve.length - 1);
+    const targetBulletPitchDeg =
+      this.recoilShotsCount < curve.length
+        ? curve[nextIdx]
+        : weapon.maxBulletPitchDeg + Math.sin(this.recoilShotsCount * 0.7) * 0.25;
+
+    this.bulletRecoilPitch = THREE.MathUtils.degToRad(targetBulletPitchDeg * adsRecoilScale);
+
+    // Horizontal T-pattern sweep after vertical climb shots
+    if (this.recoilShotsCount >= weapon.horizontalStartShot) {
+      const over = this.recoilShotsCount - weapon.horizontalStartShot;
+      // Smooth back-and-forth T-spray (Left -> Right -> Left) like the 10m Vandal Range video
+      const sway =
+        weapon.id === 'vandal'
+          ? Math.sin(over * 0.62 + 0.55) * this.sprayPhaseSign
+          : (Math.random() * 2 - 1);
+      const yawDeg = sway * weapon.sprayYawAmplitudeDeg * adsRecoilScale;
+      this.bulletRecoilYaw = THREE.MathUtils.degToRad(yawDeg);
+    } else {
+      const microYaw = (Math.random() - 0.5) * 0.22;
+      this.bulletRecoilYaw = THREE.MathUtils.degToRad(microYaw);
     }
 
-    this.bloomDeg = Math.min(weapon.maxBloomDeg, this.bloomDeg + weapon.bloomPerShotDeg * adsScale);
+    // Camera follows ~54% of bullet climb on hipfire, 100% on ADS (Valorant crosshair-follows-recoil!)
+    const camRatio = isZoomed && !weapon.isSniperScope ? 1.0 : weapon.hipCameraPitchRatio;
+    this.cameraRecoilPitch = this.bulletRecoilPitch * camRatio;
+    this.cameraRecoilYaw = this.bulletRecoilYaw * (isZoomed && !weapon.isSniperScope ? 1.0 : 0.45);
+    this.cameraPunchPitch = Math.min(
+      THREE.MathUtils.degToRad(3.2),
+      this.cameraPunchPitch + THREE.MathUtils.degToRad(weapon.cameraPunchPitchDeg)
+    );
+
+    this.bloomDeg = Math.min(weapon.maxBloomDeg, this.bloomDeg + weapon.bloomPerShotDeg * adsRecoilScale);
     this.applyCameraRotation();
 
     // Operator auto-unscopes on bolt cycle
@@ -724,7 +763,7 @@ export class PeekerGameEngine {
 
     const killed = this.enemyHp <= 0;
     this.effects.spawnHitSparks(hitPoint, isHeadshot);
-    this.sound.playHit(isHeadshot);
+    this.sound.playHit(isHeadshot, killed);
     this.callbacks.onHitFeedback({ zone, damage, killed });
 
     if (killed) {
@@ -736,7 +775,7 @@ export class PeekerGameEngine {
           ? Math.max(1, Math.round(this.firstShotAtMs - visStart))
           : ttkMs;
 
-      this.sound.playKill(isHeadshot);
+      this.sound.playKill();
       this.enemyOrb.triggerDeath();
 
       const roundResult: RoundResult = {
@@ -850,17 +889,34 @@ export class PeekerGameEngine {
       }
     }
 
-    // Authentic Valorant recoil recovery: only decays AFTER weapon.recoveryDelaySec (no between-shot bounce!)
-    if (this.timeSinceLastShot >= weapon.recoveryDelaySec && (this.recoilPitch > 0 || this.bloomDeg > 0)) {
-      const rate = 1 / Math.max(0.14, weapon.recoverySeconds);
-      const decay = Math.min(1, dt * rate * 5.2);
-      this.recoilPitch = Math.max(0, this.recoilPitch - this.recoilPitch * decay);
-      this.recoilYaw = this.recoilYaw * Math.max(0, 1 - decay * 1.1);
-      this.bloomDeg = Math.max(0, this.bloomDeg - weapon.maxBloomDeg * dt * rate * 1.75);
+    // Fast visual camera punch snap-back (keeps Sheriff/Op crisp like the Range videos!)
+    if (this.cameraPunchPitch > 0.0002) {
+      this.cameraPunchPitch = Math.max(
+        0,
+        this.cameraPunchPitch - this.cameraPunchPitch * Math.min(1, dt * 16)
+      );
+      if (this.cameraPunchPitch < 0.0004) this.cameraPunchPitch = 0;
+      this.applyCameraRotation();
+    }
 
-      if (this.recoilPitch < 0.0004 && this.bloomDeg < 0.015) {
-        this.recoilPitch = 0;
-        this.recoilYaw = 0;
+    // Authentic Valorant recoil recovery: resets smoothly after recoveryDelaySec
+    if (
+      this.timeSinceLastShot >= weapon.recoveryDelaySec &&
+      (this.bulletRecoilPitch > 0 || this.cameraRecoilPitch > 0 || this.bloomDeg > 0)
+    ) {
+      const rate = 1 / Math.max(0.14, weapon.recoverySeconds);
+      const decay = Math.min(1, dt * rate * 5.0);
+      this.bulletRecoilPitch = Math.max(0, this.bulletRecoilPitch - this.bulletRecoilPitch * decay);
+      this.bulletRecoilYaw = this.bulletRecoilYaw * Math.max(0, 1 - decay * 1.15);
+      this.cameraRecoilPitch = Math.max(0, this.cameraRecoilPitch - this.cameraRecoilPitch * decay);
+      this.cameraRecoilYaw = this.cameraRecoilYaw * Math.max(0, 1 - decay * 1.15);
+      this.bloomDeg = Math.max(0, this.bloomDeg - weapon.maxBloomDeg * dt * rate * 1.8);
+
+      if (this.bulletRecoilPitch < 0.0006 && this.bloomDeg < 0.02) {
+        this.bulletRecoilPitch = 0;
+        this.bulletRecoilYaw = 0;
+        this.cameraRecoilPitch = 0;
+        this.cameraRecoilYaw = 0;
         this.bloomDeg = 0;
         this.recoilShotsCount = 0;
       }

@@ -660,8 +660,8 @@ input[type='range'] {
   background: radial-gradient(
     circle at center,
     transparent 0%,
-    transparent 36vh,
-    rgba(6, 10, 14, 0.96) 36.6vh,
+    transparent 41vh,
+    rgba(6, 10, 14, 0.96) 41.8vh,
     #060a0e 100%
   );
 }
@@ -672,7 +672,7 @@ input[type='range'] {
   right: 0;
   top: 50%;
   height: 1px;
-  background: rgba(10, 14, 18, 0.85);
+  background: rgba(8, 12, 16, 0.88);
 }
 
 .sniper-line-v {
@@ -681,19 +681,19 @@ input[type='range'] {
   bottom: 0;
   left: 50%;
   width: 1px;
-  background: rgba(10, 14, 18, 0.85);
+  background: rgba(8, 12, 16, 0.88);
 }
 
 .sniper-dot {
   position: fixed;
   left: 50%;
   top: 50%;
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: #ff3b45;
-  box-shadow: 0 0 6px rgba(255, 59, 69, 0.9);
+  background: #ff4655;
+  box-shadow: 0 0 8px rgba(255, 70, 85, 0.95);
 }
 
 .sniper-zoom-label {
