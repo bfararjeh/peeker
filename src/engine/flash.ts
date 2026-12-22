@@ -13,8 +13,8 @@ export const FLASH_POP_SECONDS = 0.57;
 /**
  * Clean stationary Valorant Flash System (all blue):
  * - Appears in place around, over, or through the active peek slot's corner wall
+ * - Verifies unobstructed line-of-sight from player eye so no foreground walls/lintels block flashes
  * - Pops after exact FLASH_POP_SECONDS (0.57s)
- * - Blinds player if the pop point is anywhere on screen and unoccluded
  */
 export class FlashController {
   public readonly group = new THREE.Group();
@@ -82,9 +82,10 @@ export class FlashController {
   }
 
   public pickFlashType(builtSlot: BuiltPeekSlot): FlashType {
+    // Only allow over-wall flashes when the wall actually has open sky above it
     const choices: FlashType[] = builtSlot.slot.openSkyChoke
       ? ['around', 'over', 'through']
-      : ['around', 'through', 'around', 'through', 'over'];
+      : ['around', 'through'];
     return choices[Math.floor(Math.random() * choices.length)];
   }
 
@@ -103,39 +104,88 @@ export class FlashController {
     this.flashLight.intensity = 0;
   }
 
-  public launch(builtSlot: BuiltPeekSlot, type: FlashType): void {
-    this.active = true;
-    this.popped = false;
-    this.flashType = type;
-    this.elapsed = 0;
+  private hasClearSightline(
+    eyePos: THREE.Vector3,
+    targetPos: THREE.Vector3,
+    occluders: THREE.Object3D[]
+  ): boolean {
+    const toTarget = targetPos.clone().sub(eyePos);
+    const dist = toTarget.length();
+    if (dist < 0.1) return true;
+    this.raycaster.set(eyePos, toTarget.divideScalar(dist));
+    this.raycaster.far = Math.max(0.05, dist - 0.18);
+    return this.raycaster.intersectObjects(occluders, false).length === 0;
+  }
 
-    const { slot, grazeX } = builtSlot;
+  private buildCandidatePos(builtSlot: BuiltPeekSlot, type: FlashType, nudgeIdx = 0): THREE.Vector3 {
+    const { slot } = builtSlot;
     const wallFrontZ = -(slot.cornerWallZ - slot.wallDepth);
     const enemyY = slot.enemyFloorY;
 
+    if (type === 'around') {
+      const distPast = 0.55 + Math.random() * 0.55 + nudgeIdx * 0.35;
+      return new THREE.Vector3(
+        slot.cornerWallX + slot.peekDir * distPast,
+        enemyY + 1.65 + Math.random() * 0.5 + nudgeIdx * 0.2,
+        wallFrontZ + 0.58
+      );
+    }
+    if (type === 'over') {
+      const wallTopY = enemyY + slot.wallHeight;
+      return new THREE.Vector3(
+        slot.cornerWallX - slot.peekDir * (0.25 + Math.random() * 0.7) + slot.peekDir * (0.4 + nudgeIdx * 0.3),
+        wallTopY + 0.65 + Math.random() * 0.35 + nudgeIdx * 0.35,
+        wallFrontZ + 0.85
+      );
+    }
+    // Through-wall flash planted cleanly proud of the front face of the occluding wall
+    return new THREE.Vector3(
+      slot.cornerWallX - slot.peekDir * (0.55 + Math.random() * 0.75),
+      enemyY + 1.6 + Math.random() * 0.55 + nudgeIdx * 0.25,
+      wallFrontZ + 0.18
+    );
+  }
+
+  public launch(
+    builtSlot: BuiltPeekSlot,
+    type: FlashType,
+    playerEyePos: THREE.Vector3,
+    occluders: THREE.Object3D[]
+  ): FlashType {
+    this.active = true;
+    this.popped = false;
+    this.elapsed = 0;
     this.coreMat.color.setHex(0xe6f9ff);
     this.ringMat.color.setHex(0x38b6ff);
 
-    if (type === 'around') {
-      this.popPos.set(
-        grazeX + slot.peekDir * (0.55 + Math.random() * 0.65),
-        enemyY + 1.65 + Math.random() * 0.55,
-        wallFrontZ + 0.45
-      );
-    } else if (type === 'over') {
-      const wallTopY = enemyY + slot.wallHeight;
-      this.popPos.set(
-        slot.cornerWallX - slot.peekDir * (0.2 + Math.random() * 0.9) + slot.peekDir * 0.5,
-        wallTopY + 0.55 + Math.random() * 0.45,
-        wallFrontZ + 0.7
-      );
-    } else {
-      this.popPos.set(
-        slot.cornerWallX - slot.peekDir * (0.65 + Math.random() * 0.95),
-        enemyY + 1.55 + Math.random() * 0.65,
-        wallFrontZ + 0.08
-      );
+    // Guarantee NO foreground wall/pillar blocks the flash from playerEyePos!
+    let resolvedType = type;
+    let chosenPos = this.buildCandidatePos(builtSlot, type, 0);
+
+    const tryOrder: FlashType[] =
+      type === 'around'
+        ? ['around', 'over', 'through']
+        : type === 'over'
+          ? ['over', 'around', 'through']
+          : ['through', 'around', 'over'];
+
+    let foundClear = false;
+    for (const candidateType of tryOrder) {
+      if (candidateType === 'over' && !builtSlot.slot.openSkyChoke) continue;
+      for (let nudge = 0; nudge < 3; nudge++) {
+        const candidate = this.buildCandidatePos(builtSlot, candidateType, nudge);
+        if (this.hasClearSightline(playerEyePos, candidate, occluders)) {
+          chosenPos = candidate;
+          resolvedType = candidateType;
+          foundClear = true;
+          break;
+        }
+      }
+      if (foundClear) break;
     }
+
+    this.flashType = resolvedType;
+    this.popPos.copy(chosenPos);
 
     this.coreMesh.position.copy(this.popPos);
     this.ringMesh.position.copy(this.popPos);
@@ -145,6 +195,8 @@ export class FlashController {
     this.ringMesh.visible = true;
     this.flashLight.position.copy(this.popPos);
     this.flashLight.intensity = 2.8;
+
+    return resolvedType;
   }
 
   public update(
@@ -244,9 +296,6 @@ export class FlashController {
 
     if (this.flashType === 'through') return true;
 
-    this.raycaster.set(camPos, dir);
-    this.raycaster.far = Math.max(0.05, dist - 0.14);
-    const hits = this.raycaster.intersectObjects(occluders, false);
-    return hits.length === 0;
+    return this.hasClearSightline(camPos, this.popPos, occluders);
   }
 }

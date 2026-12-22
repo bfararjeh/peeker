@@ -28,6 +28,11 @@ import { computeSessionSummary } from './scoring';
 
 const VALORANT_HFOV_DEG = 103.0;
 const VALORANT_DEG_PER_COUNT = 0.07;
+const HINT_WALL_RED = new THREE.Color(0xe63946);
+const WALL_FADE_DURATION_SEC = 0.62;
+const WALL_STAGGER_INTERVAL_SEC = 0.52;
+const SAME_WALL_REFLASH_GAP_SEC = 0.66;
+const MIN_ENEMY_SEPARATION_M = 0.46;
 
 export type GamePhase = 'menu' | 'holding' | 'active' | 'round_end' | 'paused' | 'summary';
 
@@ -70,6 +75,12 @@ export interface EngineCallbacks {
   onPauseChange: (paused: boolean) => void;
 }
 
+interface WallFadeEvent {
+  builtSlot: BuiltPeekSlot;
+  startSec: number;
+  durationSec: number;
+}
+
 interface ActiveEnemy {
   model: EnemyOrbModel;
   movement: EnemyMovementController;
@@ -107,8 +118,8 @@ export class PeekerGameEngine {
   private hemiLight: THREE.HemisphereLight;
 
   private enemiesGroup = new THREE.Group();
-  private markersGroup = new THREE.Group();
   private activeEnemies: ActiveEnemy[] = [];
+  private wallFadeEvents: WallFadeEvent[] = [];
 
   private effects: EffectsManager;
   private flash: FlashController;
@@ -149,6 +160,7 @@ export class PeekerGameEngine {
   private roundShotsFired = 0;
   private roundHits = 0;
   private roundHeadshots = 0;
+  private roundKillsCount = 0;
   private roundTotalDamage = 0;
 
   // FPS camera orientation & dual-curve Valorant recoil state
@@ -176,7 +188,6 @@ export class PeekerGameEngine {
   private isPointerLocked = false;
 
   private menuOrbitTime = 0;
-  private markerPulseTime = 0;
   private raycaster = new THREE.Raycaster();
   private rafId = 0;
   private lastFrameTime = 0;
@@ -235,7 +246,6 @@ export class PeekerGameEngine {
     this.sound.setVolume(settings.masterVolume);
 
     this.scene.add(this.enemiesGroup);
-    this.scene.add(this.markersGroup);
 
     this.effects = new EffectsManager();
     this.scene.add(this.effects.group);
@@ -298,7 +308,7 @@ export class PeekerGameEngine {
     this.zoomIndex = 0;
     this.fovPunchDeg = 0;
     this.flash.reset();
-    this.clearMarkers();
+    this.resetWallColors();
     this.applyCameraFov();
     this.phase = 'menu';
     this.exitPointerLock();
@@ -397,44 +407,76 @@ export class PeekerGameEngine {
     this.activeEnemies = [];
   }
 
-  private clearMarkers(): void {
-    while (this.markersGroup.children.length > 0) {
-      const child = this.markersGroup.children[0];
-      this.markersGroup.remove(child);
+  private resetWallColors(): void {
+    this.wallFadeEvents = [];
+    if (!this.builtMap) return;
+    for (const s of this.builtMap.slots) {
+      s.wallMat.color.copy(s.baseWallColor);
     }
   }
 
   /**
-   * Subtle 3D corner edge marker placed right at head height on each active peek corner
-   * when Angle Hint is On, showing which angle(s) will swing without cluttering the scene.
+   * Schedules staggered red-to-grey wall fades on stage load to indicate incoming enemies.
+   * Re-flashes red after a brief clear gap when another enemy swings the exact same wall.
+   * Returns the exact elapsed time when ALL wall fades have completely returned to grey.
    */
-  private spawnCornerMarkers(slots: BuiltPeekSlot[]): void {
-    this.clearMarkers();
-    const seen = new Set<string>();
-    const barGeo = new THREE.BoxGeometry(0.055, 0.78, 0.055);
-    const dotGeo = new THREE.OctahedronGeometry(0.11, 0);
+  private scheduleWallFadeHints(chosenSlots: BuiltPeekSlot[]): number {
+    this.resetWallColors();
+    if (!this.config.showAngleHint || chosenSlots.length === 0) {
+      return 0;
+    }
 
-    for (const s of slots) {
-      if (seen.has(s.slot.id)) continue;
-      seen.add(s.slot.id);
+    let cursorSec = 0;
+    const lastEndBySlot = new Map<string, number>();
 
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0x00f5d4,
-        transparent: true,
-        opacity: 0.88,
+    for (let i = 0; i < chosenSlots.length; i++) {
+      const s = chosenSlots[i];
+      if (i > 0) {
+        const prevSlotEnd = lastEndBySlot.get(s.slot.id);
+        if (prevSlotEnd !== undefined) {
+          cursorSec = Math.max(cursorSec + WALL_STAGGER_INTERVAL_SEC, prevSlotEnd + 0.08);
+        } else {
+          cursorSec += WALL_STAGGER_INTERVAL_SEC;
+        }
+      }
+
+      this.wallFadeEvents.push({
+        builtSlot: s,
+        startSec: cursorSec,
+        durationSec: WALL_FADE_DURATION_SEC,
       });
+      lastEndBySlot.set(s.slot.id, cursorSec + SAME_WALL_REFLASH_GAP_SEC);
+    }
 
-      const holder = new THREE.Group();
-      holder.position.copy(s.markerPos);
+    // Apply t = 0 immediately so the first wall starts bright red on frame 1 of stage load
+    this.updateWallFadeColors(0);
 
-      const bar = new THREE.Mesh(barGeo, mat);
-      holder.add(bar);
+    const last = this.wallFadeEvents[this.wallFadeEvents.length - 1];
+    return last.startSec + last.durationSec;
+  }
 
-      const dot = new THREE.Mesh(dotGeo, mat);
-      dot.position.set(s.slot.peekDir * 0.16, 0, 0);
-      holder.add(dot);
+  private updateWallFadeColors(elapsedSec: number): void {
+    if (!this.builtMap || this.wallFadeEvents.length === 0) return;
 
-      this.markersGroup.add(holder);
+    const maxRedBySlot = new Map<BuiltPeekSlot, number>();
+    for (const s of this.builtMap.slots) {
+      maxRedBySlot.set(s, 0);
+    }
+
+    for (const ev of this.wallFadeEvents) {
+      const localT = elapsedSec - ev.startSec;
+      if (localT >= 0 && localT <= ev.durationSec) {
+        const progress = localT / ev.durationSec;
+        const redAmount = Math.pow(1 - progress, 1.8);
+        const prev = maxRedBySlot.get(ev.builtSlot) ?? 0;
+        if (redAmount > prev) {
+          maxRedBySlot.set(ev.builtSlot, redAmount);
+        }
+      }
+    }
+
+    for (const [slot, redAmount] of maxRedBySlot.entries()) {
+      slot.wallMat.color.copy(slot.baseWallColor).lerp(HINT_WALL_RED, redAmount);
     }
   }
 
@@ -444,7 +486,7 @@ export class PeekerGameEngine {
     }
     this.effects.clear();
     this.flash.reset();
-    this.clearMarkers();
+    this.resetWallColors();
 
     this.currentMap = map;
     this.builtMap = buildMapScene(map);
@@ -521,6 +563,7 @@ export class PeekerGameEngine {
     this.roundShotsFired = 0;
     this.roundHits = 0;
     this.roundHeadshots = 0;
+    this.roundKillsCount = 0;
     this.roundTotalDamage = 0;
 
     this.anyEnemyVisibleYet = false;
@@ -550,12 +593,13 @@ export class PeekerGameEngine {
       }
     }
 
-    // Build each staggered enemy
+    // Build each staggered enemy (tracking reserved offsets per slot so same-wall enemies never stop on top of each other)
     let cumulativeDelay = 0;
+    const reservedBySlot = new Map<string, number[]>();
+
     chosenSlots.forEach((builtSlot, idx) => {
       if (idx > 0) {
-        // Staggered / trade delay: 0.32s to 1.15s after previous orb!
-        cumulativeDelay += 0.32 + Math.random() * 0.83;
+        cumulativeDelay += 0.34 + Math.random() * 0.82;
       }
 
       const swingType = pickSwingType(this.config.swingPool, this.config.jiggleEnabled);
@@ -567,7 +611,11 @@ export class PeekerGameEngine {
           this.sound.playFootstep(builtSlot.slot.distanceMeters);
         }
       });
-      movement.reset(swingType, builtSlot.slot.maxWideDistance);
+      const slotReserved = reservedBySlot.get(builtSlot.slot.id) ?? [];
+      movement.reset(swingType, builtSlot.slot.maxWideDistance, slotReserved);
+      slotReserved.push(movement.getPrimaryTargetOffset());
+      reservedBySlot.set(builtSlot.slot.id, slotReserved);
+
       model.reset();
       model.updatePose(0.016, builtSlot.getEnemyWorldPos(movement.state.offset), 0, 0, 0);
       this.enemiesGroup.add(model.root);
@@ -583,35 +631,34 @@ export class PeekerGameEngine {
       });
     });
 
-    // Angle Hint: show subtle 3D corner marker(s) on active peek corners; orient camera sensibly
+    // Angle Hint: stagger red-to-grey wall fades on stage load (reflashes same wall for multiple enemies)
+    // Enemies & flashes ONLY start after ALL wall fades finish returning to grey
+    const allFadesDoneSec = this.scheduleWallFadeHints(chosenSlots);
+
     const uniqueSlots = Array.from(new Set(chosenSlots));
-    if (this.config.showAngleHint) {
-      this.spawnCornerMarkers(uniqueSlots);
-      // If all enemies come from 1 corner and hint is On, start oriented comfortably near that corner
-      if (uniqueSlots.length === 1) {
-        const dir = uniqueSlots[0].lookTarget.clone().sub(this.builtMap.playerEyePos).normalize();
-        this.baseYaw = Math.atan2(-dir.x, -dir.z);
-        this.basePitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95));
-        this.applyCameraRotation();
-      }
-    } else {
-      this.clearMarkers();
+    if (this.config.showAngleHint && uniqueSlots.length === 1) {
+      const dir = uniqueSlots[0].lookTarget.clone().sub(this.builtMap.playerEyePos).normalize();
+      this.baseYaw = Math.atan2(-dir.x, -dir.z);
+      this.basePitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95));
+      this.applyCameraRotation();
     }
 
-    // Flash scheduling (pops from the 1st swinging enemy's corner right before they swing)
+    // Flash scheduling (strictly AFTER all red wall fades complete)
     this.flashLaunched = false;
     this.roundFlashBlinded = false;
     const primarySlot = chosenSlots[0];
+    const minWaitAfterFades = allFadesDoneSec > 0 ? allFadesDoneSec + 0.25 : 0.75;
+
     if (this.flash.shouldTriggerFlash(this.config.flashMode)) {
       this.roundPlannedFlashType = this.flash.pickFlashType(primarySlot);
       this.roundFlashSlot = primarySlot;
-      this.flashLaunchAtSec = 0.85 + Math.random() * 1.15;
+      this.flashLaunchAtSec = minWaitAfterFades + Math.random() * 0.85;
       this.holdDelaySeconds = this.flashLaunchAtSec + FLASH_POP_SECONDS + 0.08 + Math.random() * 0.16;
     } else {
       this.roundPlannedFlashType = null;
       this.roundFlashSlot = null;
       this.flashLaunchAtSec = 999;
-      this.holdDelaySeconds = 1.05 + Math.random() * 2.15;
+      this.holdDelaySeconds = minWaitAfterFades + 0.3 + Math.random() * 1.45;
     }
 
     this.holdTimer = 0;
@@ -938,7 +985,8 @@ export class PeekerGameEngine {
     if (killed) {
       enemy.dead = true;
       enemy.model.triggerDeath();
-      this.sound.playKill();
+      this.roundKillsCount++;
+      this.sound.playKill(this.roundKillsCount);
 
       const remaining = this.activeEnemies.filter((e) => !e.dead).length;
       if (remaining === 0) {
@@ -1047,15 +1095,6 @@ export class PeekerGameEngine {
     const weapon = this.getWeapon();
     this.timeSinceLastShot += dt;
 
-    // Gentle pulse on subtle 3D corner markers during HOLD
-    if (this.markersGroup.children.length > 0) {
-      this.markerPulseTime += dt;
-      const s = 0.92 + Math.sin(this.markerPulseTime * 5.0) * 0.1;
-      for (const child of this.markersGroup.children) {
-        child.scale.set(s, 1, s);
-      }
-    }
-
     if (this.fovPunchDeg > 0.005) {
       this.fovPunchDeg = Math.max(0, this.fovPunchDeg - this.fovPunchDeg * Math.min(1, dt * 24));
       if (this.fovPunchDeg < 0.01) this.fovPunchDeg = 0;
@@ -1134,23 +1173,29 @@ export class PeekerGameEngine {
 
     if (this.phase === 'holding') {
       this.holdTimer += dt;
+      this.updateWallFadeColors(this.holdTimer);
 
       if (
         this.roundPlannedFlashType &&
         this.roundFlashSlot &&
+        this.builtMap &&
         !this.flashLaunched &&
         this.holdTimer >= this.flashLaunchAtSec
       ) {
         this.flashLaunched = true;
-        this.flash.launch(this.roundFlashSlot, this.roundPlannedFlashType);
+        this.roundPlannedFlashType = this.flash.launch(
+          this.roundFlashSlot,
+          this.roundPlannedFlashType,
+          this.builtMap.playerEyePos,
+          this.builtMap.occluders
+        );
         this.sound.playFlashTelegraph(this.roundPlannedFlashType);
       }
 
       if (this.holdTimer >= this.holdDelaySeconds) {
         this.phase = 'active';
         this.activeElapsedSec = 0;
-        // Clear subtle hold markers as soon as the round goes live
-        this.clearMarkers();
+        this.resetWallColors();
         this.emitHud();
       }
     } else if (this.phase === 'active') {
@@ -1164,6 +1209,12 @@ export class PeekerGameEngine {
         if (enemy.started && !enemy.dead) {
           enemy.movement.update(dt);
         }
+      }
+
+      // Prevent living enemies sharing the same peek wall from colliding or overlapping
+      this.resolveEnemyCollisions();
+
+      for (const enemy of this.activeEnemies) {
         const pos = enemy.builtSlot.getEnemyWorldPos(enemy.movement.state.offset);
         enemy.model.updatePose(
           dt,
@@ -1211,6 +1262,41 @@ export class PeekerGameEngine {
     }
   }
 
+  /**
+   * Enforces minimum horizontal separation between living enemies sharing the same peek wall
+   * so orbs never clip through or overlap each other.
+   */
+  private resolveEnemyCollisions(): void {
+    const living = this.activeEnemies.filter((e) => !e.dead && e.started);
+    for (let i = 0; i < living.length; i++) {
+      for (let j = i + 1; j < living.length; j++) {
+        const a = living[i];
+        const b = living[j];
+        if (a.builtSlot.slot.id !== b.builtSlot.slot.id) continue;
+
+        const diff = b.movement.state.offset - a.movement.state.offset;
+        const absDiff = Math.abs(diff);
+        if (absDiff < MIN_ENEMY_SEPARATION_M) {
+          const pushDir = diff >= 0 ? 1 : -1;
+          const overlap = MIN_ENEMY_SEPARATION_M - absDiff;
+          const maxOff = b.builtSlot.slot.maxWideDistance;
+          const nextB = Math.min(maxOff, b.movement.state.offset + pushDir * overlap);
+          const actualMoved = Math.abs(nextB - b.movement.state.offset);
+          b.movement.state.offset = nextB;
+          if (actualMoved < overlap) {
+            a.movement.state.offset -= pushDir * (overlap - actualMoved);
+          }
+          if (Math.sign(b.movement.state.velocity) === -pushDir) {
+            b.movement.state.velocity = 0;
+          }
+          if (Math.sign(a.movement.state.velocity) === pushDir) {
+            a.movement.state.velocity = 0;
+          }
+        }
+      }
+    }
+  }
+
   private finishSession(): void {
     this.phase = 'summary';
     this.mouseDownLeft = false;
@@ -1218,7 +1304,7 @@ export class PeekerGameEngine {
     this.zoomIndex = 0;
     this.fovPunchDeg = 0;
     this.flash.reset();
-    this.clearMarkers();
+    this.resetWallColors();
     this.applyCameraFov();
     this.exitPointerLock();
     this.callbacks.onFrameVisuals({ blindOpacity: 0, dodgeGlintOpacity: 0, firingErrorPx: 0 });

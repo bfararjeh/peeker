@@ -45,7 +45,8 @@ export interface BuiltPeekSlot {
   slot: PeekSlot;
   grazeX: number;
   lookTarget: THREE.Vector3;
-  markerPos: THREE.Vector3;
+  wallMat: THREE.MeshLambertMaterial;
+  baseWallColor: THREE.Color;
   getEnemyWorldPos: (offset: number) => THREE.Vector3;
 }
 
@@ -535,7 +536,10 @@ export function buildMapScene(map: MapDefinition): BuiltMapScene {
     const occWidth = isCenterPillar ? 2.5 : slot.enemyFloorY > 0.5 ? 4.2 : 5.4;
     const occCenterX = slot.cornerWallX - slot.peekDir * (occWidth / 2);
 
-    addBox(occWidth, slot.wallHeight, slot.wallDepth, occCenterX, occCenterY, occCenterZ, wallMat, true);
+    const slotWallMat = new THREE.MeshLambertMaterial({ color: theme.wallHex, flatShading: true });
+    const baseWallColor = new THREE.Color(theme.wallHex);
+
+    addBox(occWidth, slot.wallHeight, slot.wallDepth, occCenterX, occCenterY, occCenterZ, slotWallMat, true);
 
     // Subtle proud eye-level reference trim on the peek wall
     addBox(
@@ -587,16 +591,17 @@ export function buildMapScene(map: MapDefinition): BuiltMapScene {
       -slot.enemyPathZ
     );
 
-    const markerPos = new THREE.Vector3(
-      slot.cornerWallX + slot.peekDir * 0.03,
-      slot.enemyFloorY + 1.62,
-      wallFrontZ + 0.05
-    );
-
     const getEnemyWorldPos = (offset: number): THREE.Vector3 =>
       new THREE.Vector3(grazeX + slot.peekDir * offset, slot.enemyFloorY, -slot.enemyPathZ);
 
-    return { slot, grazeX, lookTarget, markerPos, getEnemyWorldPos };
+    return {
+      slot,
+      grazeX,
+      lookTarget,
+      wallMat: slotWallMat,
+      baseWallColor,
+      getEnemyWorldPos,
+    };
   });
 
   // === INTRICATE PER-MAP ARCHITECTURAL DETAILS (Zero sightline obstruction, zero Z-fighting) ===

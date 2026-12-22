@@ -4,7 +4,9 @@ const BUNDLED_CLIPS = {
   vandal: ['/sounds/vandal_1.mp3', '/sounds/vandal_2.mp3', '/sounds/vandal_3.mp3'],
   sheriff: ['/sounds/sheriff_1.mp3', '/sounds/sheriff_2.mp3'],
   operator: ['/sounds/operator_1.mp3', '/sounds/operator_2.mp3'],
-  kill: ['/sounds/kill.mp3'],
+  kill_1: ['/sounds/kill.mp3'],
+  kill_2: ['/sounds/kill_2.mp3'],
+  kill_3: ['/sounds/kill_3.mp3'],
   flash_pop: ['/sounds/flash_pop.mp3'],
 } as const;
 
@@ -12,10 +14,9 @@ type ClipGroup = keyof typeof BUNDLED_CLIPS;
 
 /**
  * Real Valorant Web Audio playback engine:
- * - Preloads zero-latency decoded AudioBuffers from `/sounds/` (Vandal, Sheriff, Operator, Kill, Flash)
- * - Cycles non-repeating single-shot variations with subtle natural micro-pitch jitter
- * - Applies low-pass muffling to dodged flashes vs full crisp burst on blind
- * - Lightweight synth cues for scope click, reload, footsteps, flash telegraph, and non-lethal dink
+ * - Zero-latency decoded buffers for Vandal, Sheriff, Operator, Kill 1/2/3, and Flash
+ * - Silent ADS/scope (no synthetic scope beep)
+ * - No synthetic flash blind tone (only the real Valorant flash clip)
  */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -83,12 +84,7 @@ export class SoundEngine {
     return this.ctx;
   }
 
-  private playBuffer(
-    group: ClipGroup,
-    gainScale: number,
-    rateJitter = 0.012,
-    lowpassHz?: number
-  ): boolean {
+  private playBuffer(group: ClipGroup, gainScale: number, rateJitter = 0.012): boolean {
     const list = this.buffers.get(group);
     if (!list || list.length === 0) return false;
     const ctx = this.ensureReady();
@@ -108,17 +104,7 @@ export class SoundEngine {
 
     const gain = ctx.createGain();
     gain.gain.value = this.volume * gainScale;
-
-    if (lowpassHz) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = lowpassHz;
-      src.connect(filter);
-      filter.connect(gain);
-    } else {
-      src.connect(gain);
-    }
-
+    src.connect(gain);
     gain.connect(ctx.destination);
     src.start(ctx.currentTime);
     return true;
@@ -141,15 +127,12 @@ export class SoundEngine {
   }
 
   public playHit(isHeadshot: boolean, killed: boolean): void {
-    // On a lethal shot, let the real Valorant kill sound shine without stacking synthetic dink noise
     if (killed) return;
-
     const ctx = this.ensureReady();
     if (!ctx) return;
     const now = ctx.currentTime;
 
     if (isHeadshot) {
-      // Crisp non-lethal dink (e.g. Sheriff 145 beyond 30m)
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';
@@ -164,24 +147,24 @@ export class SoundEngine {
     }
   }
 
-  public playKill(): void {
-    this.playBuffer('kill', 0.9, 0.0);
+  public playKill(killNumber = 1): void {
+    const group: ClipGroup =
+      killNumber >= 3 ? 'kill_3' : killNumber === 2 ? 'kill_2' : 'kill_1';
+    if (!this.playBuffer(group, 0.9, 0.0)) {
+      this.playBuffer('kill_1', 0.9, 0.0);
+    }
   }
 
   public playFlashTelegraph(_flashType: FlashType): void {
-    // Play the real Valorant flash sound right when the flash starts/appears;
-    // FLASH_POP_SECONDS (0.57s) is synced to its exact pop peak.
     this.playBuffer('flash_pop', 0.88, 0.01);
   }
 
   public playFlashPop(_blinded: boolean): void {
-    // Only play the user's real Valorant flash clip (triggered on flash start) — no added synth tone
+    // Only the user's real Valorant flash clip plays on flash start
   }
 
-  public playScopeToggle(zoomed: boolean): void {
-    const ctx = this.ensureReady();
-    if (!ctx) return;
-    this.scheduleClick(ctx, ctx.currentTime, zoomed ? 1600 : 980, 0.14);
+  public playScopeToggle(_zoomed: boolean): void {
+    // ADS / scope sound removed
   }
 
   public playReload(): void {

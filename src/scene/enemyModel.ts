@@ -112,9 +112,10 @@ export class EnemyOrbModel {
       return;
     }
 
-    const speedRatio = Math.min(1, Math.abs(velocity) / 4.65);
-    const bob = Math.abs(Math.sin(strideDistance * 3.4)) * 0.018 * speedRatio;
-    this.orbGroup.position.y = 1.62 - crouch * 0.44 + bob;
+    // Straight crisp vertical crouch/uncrouch with zero sinusoidal U-curve bob
+    void velocity;
+    void strideDistance;
+    this.orbGroup.position.y = 1.62 - crouch * 0.44;
 
     if (this.flinchTimer > 0) {
       this.flinchTimer = Math.max(0, this.flinchTimer - dt);
