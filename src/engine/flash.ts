@@ -7,8 +7,8 @@ export interface FlashPopResult {
   blinded: boolean;
 }
 
-/** Fixed pop delay from the exact instant the flash appears (matches Valorant's ~0.50s pop window) */
-export const FLASH_POP_SECONDS = 0.52;
+/** Fixed pop delay synced to the exact 0.57s pop peak of the Valorant flash audio clip */
+export const FLASH_POP_SECONDS = 0.57;
 
 /**
  * Clean Valorant Flash System (stationary appear -> fixed countdown -> pop):

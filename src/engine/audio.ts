@@ -168,45 +168,30 @@ export class SoundEngine {
     this.playBuffer('kill', 0.9, 0.0);
   }
 
-  public playFlashTelegraph(flashType: FlashType): void {
-    const ctx = this.ensureReady();
-    if (!ctx || !this.noiseBuffer) return;
-    const now = ctx.currentTime;
-
-    const master = ctx.createGain();
-    master.gain.value = this.volume * 0.32;
-    master.connect(ctx.destination);
-
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    if (flashType === 'through') {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(175, now);
-      osc.frequency.exponentialRampToValueAtTime(760, now + 0.45);
-    } else if (flashType === 'over') {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(860, now);
-      osc.frequency.exponentialRampToValueAtTime(2050, now + 0.45);
-    } else {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(640, now);
-      osc.frequency.exponentialRampToValueAtTime(1680, now + 0.42);
-    }
-    g.gain.setValueAtTime(0.35, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
-    osc.connect(g);
-    g.connect(master);
-    osc.start(now);
-    osc.stop(now + 0.48);
+  public playFlashTelegraph(_flashType: FlashType): void {
+    // Play the real Valorant flash sound right when the flash starts/appears;
+    // FLASH_POP_SECONDS (0.57s) is synced to its exact pop peak.
+    this.playBuffer('flash_pop', 0.88, 0.01);
   }
 
   public playFlashPop(blinded: boolean): void {
-    // Real Valorant flash sound: full crisp burst on blind, muffled low-pass when dodged!
-    if (blinded) {
-      this.playBuffer('flash_pop', 0.92, 0.0);
-    } else {
-      this.playBuffer('flash_pop', 0.32, 0.01, 950);
-    }
+    // The real flash clip's pop hits at 0.57s; only layer a subtle ear-ring if the player was blinded
+    if (!blinded) return;
+    const ctx = this.ensureReady();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const ring = ctx.createOscillator();
+    const ringGain = ctx.createGain();
+    ring.type = 'sine';
+    ring.frequency.setValueAtTime(3250, now);
+    ring.frequency.exponentialRampToValueAtTime(2800, now + 1.45);
+    ringGain.gain.setValueAtTime(this.volume * 0.08, now);
+    ringGain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+    ring.connect(ringGain);
+    ringGain.connect(ctx.destination);
+    ring.start(now);
+    ring.stop(now + 1.55);
   }
 
   public playScopeToggle(zoomed: boolean): void {
