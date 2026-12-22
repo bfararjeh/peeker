@@ -174,24 +174,8 @@ export class SoundEngine {
     this.playBuffer('flash_pop', 0.88, 0.01);
   }
 
-  public playFlashPop(blinded: boolean): void {
-    // The real flash clip's pop hits at 0.57s; only layer a subtle ear-ring if the player was blinded
-    if (!blinded) return;
-    const ctx = this.ensureReady();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const ring = ctx.createOscillator();
-    const ringGain = ctx.createGain();
-    ring.type = 'sine';
-    ring.frequency.setValueAtTime(3250, now);
-    ring.frequency.exponentialRampToValueAtTime(2800, now + 1.45);
-    ringGain.gain.setValueAtTime(this.volume * 0.08, now);
-    ringGain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
-    ring.connect(ringGain);
-    ringGain.connect(ctx.destination);
-    ring.start(now);
-    ring.stop(now + 1.55);
+  public playFlashPop(_blinded: boolean): void {
+    // Only play the user's real Valorant flash clip (triggered on flash start) — no added synth tone
   }
 
   public playScopeToggle(zoomed: boolean): void {
