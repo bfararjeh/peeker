@@ -32,7 +32,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     maxBloomDeg: 1.9,
     fovPunchDeg: 0.48,
     damageBands: [{ maxMeters: Infinity, head: 160, body: 40, leg: 34 }],
-    summary: '160 HS any range · crisp 1-tap & 3-shot burst',
+    summary: '160 HS · any range',
   },
   phantom: {
     id: 'phantom',
@@ -62,7 +62,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
       { maxMeters: 30, head: 140, body: 35, leg: 29 },
       { maxMeters: Infinity, head: 124, body: 31, leg: 26 },
     ],
-    summary: '156 HS ≤15m · 140 dink ≤30m · silenced 11 rps',
+    summary: '156 / 140 / 124 HS · silenced',
   },
   sheriff: {
     id: 'sheriff',
@@ -91,7 +91,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
       { maxMeters: 30, head: 159, body: 55, leg: 46 },
       { maxMeters: Infinity, head: 145, body: 50, leg: 42 },
     ],
-    summary: '159 HS ≤30m · 145 dink beyond · heavy kick',
+    summary: '159 / 145 HS · semi-auto',
   },
   operator: {
     id: 'operator',
@@ -117,7 +117,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     maxBloomDeg: 4.5,
     fovPunchDeg: 1.35,
     damageBands: [{ maxMeters: Infinity, head: 255, body: 150, leg: 120 }],
-    summary: '255 HS · 2.5x / 5.0x scope · pinpoint scoped',
+    summary: '255 HS · 2.5x / 5.0x scope',
   },
   guardian: {
     id: 'guardian',
@@ -143,7 +143,7 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
     maxBloomDeg: 1.8,
     fovPunchDeg: 0.62,
     damageBands: [{ maxMeters: Infinity, head: 195, body: 65, leg: 48 }],
-    summary: 'Laser 1st-shot accuracy · 195 HS · 1.5x ADS',
+    summary: '195 HS · 1.5x ADS',
   },
 };
 

@@ -13,7 +13,7 @@ import {
   UserSettings,
   WeaponSpec,
 } from '../types';
-import { SoundEngine } from './audio';
+import { SoundEngine, SoundSlot } from './audio';
 import { EffectsManager } from './effects';
 import { FLASH_POP_SECONDS, FlashController, FlashPopResult } from './flash';
 import { EnemyMovementController, pickSwingType } from './movement';
@@ -240,6 +240,18 @@ export class PeekerGameEngine {
     this.settings = next;
     this.sound.setVolume(next.masterVolume);
     this.enemyOrb.setHighlightColor(next.enemyHighlight);
+  }
+
+  public async importSoundFiles(files: FileList | File[]): Promise<SoundSlot[]> {
+    return this.sound.importLocalFiles(files);
+  }
+
+  public getLoadedSoundSlots(): SoundSlot[] {
+    return this.sound.getLoadedCustomSlots();
+  }
+
+  public clearCustomSounds(): void {
+    this.sound.clearCustomSounds();
   }
 
   public updateConfigPreview(next: SessionConfig): void {

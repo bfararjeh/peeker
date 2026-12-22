@@ -27,8 +27,8 @@ const ROUND_PRESETS = [5, 10, 15, 20];
 
 const SWING_OPTIONS: { id: SwingPool; label: string }[] = [
   { id: 'wide-short', label: 'Wide & Short' },
-  { id: 'wide', label: 'Wide Only' },
-  { id: 'short', label: 'Short Only' },
+  { id: 'wide', label: 'Wide' },
+  { id: 'short', label: 'Short' },
 ];
 
 const FLASH_OPTIONS: { id: FlashMode; label: string }[] = [
@@ -57,7 +57,6 @@ export class AppUI {
   private flashToastTimeout = 0;
   private lastCrosshairSpreadPx = -1;
 
-  // Live HUD elements cached for zero-jank updates
   private menuEl!: HTMLElement;
   private hudEl!: HTMLElement;
   private pauseEl!: HTMLElement;
@@ -65,6 +64,7 @@ export class AppUI {
 
   private hudRoundEl!: HTMLElement;
   private hudAngleEl!: HTMLElement;
+  private hudTimerDividerEl!: HTMLElement;
   private hudTimerEl!: HTMLElement;
   private hudWeaponEl!: HTMLElement;
   private hudAmmoEl!: HTMLElement;
@@ -110,12 +110,12 @@ export class AppUI {
         <div class="hud-top">
           <div id="hud-round" class="hud-round">1 / 5</div>
           <div class="hud-divider"></div>
-          <div id="hud-angle" class="hud-angle">Ascent — A Main <span>18m</span></div>
-          <div class="hud-divider"></div>
-          <div id="hud-timer" class="hud-hold-tag">HOLD</div>
+          <div id="hud-angle" class="hud-angle">Ascent — A Main <span>20m</span></div>
+          <div id="hud-timer-divider" class="hud-divider hidden"></div>
+          <div id="hud-timer" class="hud-timer hidden"></div>
         </div>
 
-        <div id="flash-toast" class="flash-toast hidden">FLASH DODGED</div>
+        <div id="flash-toast" class="flash-toast hidden">Flash Dodged</div>
 
         <div id="hud-sniper-scope" class="sniper-scope hidden">
           <div class="sniper-scope-mask"></div>
@@ -163,6 +163,7 @@ export class AppUI {
 
     this.hudRoundEl = this.root.querySelector('#hud-round')!;
     this.hudAngleEl = this.root.querySelector('#hud-angle')!;
+    this.hudTimerDividerEl = this.root.querySelector('#hud-timer-divider')!;
     this.hudTimerEl = this.root.querySelector('#hud-timer')!;
     this.hudWeaponEl = this.root.querySelector('#hud-weapon')!;
     this.hudAmmoEl = this.root.querySelector('#hud-ammo')!;
@@ -194,12 +195,12 @@ export class AppUI {
 
   public onFlashPop(ev: FlashPopResult): void {
     if (!ev.blinded) {
-      this.flashToastEl.textContent = `FLASH DODGED · ${formatFlashLabel(ev.flashType).toUpperCase()}`;
+      this.flashToastEl.textContent = `Flash Dodged · ${formatFlashLabel(ev.flashType)}`;
       this.flashToastEl.classList.remove('hidden');
       window.clearTimeout(this.flashToastTimeout);
       this.flashToastTimeout = window.setTimeout(() => {
         this.flashToastEl.classList.add('hidden');
-      }, 950);
+      }, 900);
     }
   }
 
@@ -219,15 +220,18 @@ export class AppUI {
     this.hudRoundEl.textContent = `${hud.roundNumber} / ${hud.totalRounds}`;
     this.hudAngleEl.innerHTML = `${hud.angle.mapName} — ${hud.angle.name} <span>${hud.angle.distanceMeters}m</span>`;
 
+    // Only show timer when actively counting or locked on kill (no default-state HOLD badge)
     if (hud.phase === 'round_end' && hud.lastResult) {
-      this.hudTimerEl.className = 'hud-timer';
+      this.hudTimerDividerEl.classList.remove('hidden');
+      this.hudTimerEl.classList.remove('hidden');
       this.hudTimerEl.textContent = `${hud.lastResult.ttkMs} ms`;
     } else if (hud.liveTtkMs !== null) {
-      this.hudTimerEl.className = 'hud-timer';
+      this.hudTimerDividerEl.classList.remove('hidden');
+      this.hudTimerEl.classList.remove('hidden');
       this.hudTimerEl.textContent = `${hud.liveTtkMs} ms`;
     } else {
-      this.hudTimerEl.className = 'hud-hold-tag';
-      this.hudTimerEl.textContent = 'HOLD';
+      this.hudTimerDividerEl.classList.add('hidden');
+      this.hudTimerEl.classList.add('hidden');
     }
 
     this.hudWeaponEl.textContent = hud.weapon.name;
@@ -250,12 +254,12 @@ export class AppUI {
       this.killBannerEl.classList.remove('hidden');
       this.killBannerEl.classList.toggle('hs', isOneTap);
       this.killTtkEl.textContent = `${r.ttkMs} ms`;
-      this.killTagEl.textContent = isOneTap ? '1-TAP' : 'ELIMINATED';
+      this.killTagEl.textContent = isOneTap ? '1-Tap' : 'Eliminated';
       const shotWord = r.shotsFired === 1 ? '1 shot' : `${r.shotsFired} shots`;
       const flashNote = r.flashType
         ? ` · ${r.flashBlinded ? 'Blinded' : 'Flash Dodged'}`
         : '';
-      this.killDetailEl.textContent = `${formatSwingLabel(r.swingType)} · ${shotWord} · Reaction ${r.firstShotMs} ms${flashNote}`;
+      this.killDetailEl.textContent = `${formatSwingLabel(r.swingType)} · ${shotWord} · ${r.firstShotMs} ms 1st shot${flashNote}`;
     } else {
       this.killBannerEl.classList.add('hidden');
     }
@@ -328,10 +332,7 @@ export class AppUI {
     this.menuEl.innerHTML = `
       <aside class="menu-rail">
         <div class="brand-header">
-          <div>
-            <h1 class="brand-title">PEEK<span>ER</span></h1>
-            <div class="brand-subtitle">Angle hold time-trial simulator</div>
-          </div>
+          <h1 class="brand-title">PEEKER</h1>
           <div class="tab-switch">
             <button class="tab-btn ${this.activeTab === 'play' ? 'active' : ''}" data-tab="play">Setup</button>
             <button class="tab-btn ${this.activeTab === 'settings' ? 'active' : ''}" data-tab="settings">Settings</button>
@@ -340,21 +341,17 @@ export class AppUI {
 
         ${this.activeTab === 'play' ? this.buildPlayTabHtml() : this.buildSettingsTabHtml()}
 
-        <button id="start-session-btn" class="primary-cta">Start Session</button>
+        <button id="start-session-btn" class="primary-cta">Start</button>
       </aside>
 
       <section class="menu-stage">
         <div class="stage-top">${pbHtml}</div>
         <div class="stage-bottom">
-          <div class="angle-caption">
-            <div class="angle-caption-title">${previewAngle.mapName} — ${previewAngle.name} (${previewAngle.distanceMeters}m)</div>
-            <div class="angle-caption-desc">${previewAngle.description}</div>
-          </div>
+          <div class="angle-caption-title">${previewAngle.mapName} — ${previewAngle.name}<span>${previewAngle.distanceMeters}m</span></div>
           <div class="controls-legend">
             <span><kbd>LMB</kbd> Fire</span>
             <span><kbd>RMB</kbd> ADS / Scope</span>
             <span><kbd>R</kbd> Reload</span>
-            <span><kbd>Turn Away</kbd> Dodge Flash</span>
             <span><kbd>ESC</kbd> Pause</span>
           </div>
         </div>
@@ -372,7 +369,7 @@ export class AppUI {
           <div class="weapon-name">${w.name}</div>
           <div class="weapon-summary">${w.summary}</div>
         </div>
-        <span class="weapon-mag">${w.magSize} rnd</span>
+        <span class="weapon-mag">${w.magSize}</span>
       </button>
     `
     ).join('');
@@ -401,17 +398,17 @@ export class AppUI {
     const elevCount = ANGLES.filter((a) => a.rangeCategory === 'elevated').length;
 
     const angleOptions = `
-      <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length} spots · ${MAP_NAMES.length} maps)</option>
+      <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length} · ${MAP_NAMES.length} maps)</option>
       <optgroup label="By Range">
-        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close Angles (${closeCount} spots · 12–16m)</option>
-        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid Angles (${midCount} spots · 18–25m)</option>
-        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far Angles (${farCount} spots · 30–38m)</option>
-        <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated Angles (${elevCount} spots · Up & Down)</option>
+        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close (${closeCount} · 12–16m)</option>
+        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid (${midCount} · 18–25m)</option>
+        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far (${farCount} · 30–38m)</option>
+        <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated (${elevCount})</option>
       </optgroup>
       <optgroup label="By Map">
         ${MAP_NAMES.map((m) => {
           const count = ANGLES.filter((a) => a.mapName === m).length;
-          return `<option value="map:${m}" ${this.config.angleFilter === `map:${m}` ? 'selected' : ''}>${m} (${count} ${count === 1 ? 'angle' : 'angles'})</option>`;
+          return `<option value="map:${m}" ${this.config.angleFilter === `map:${m}` ? 'selected' : ''}>${m} (${count})</option>`;
         }).join('')}
       </optgroup>
       <optgroup label="Specific Angle">
@@ -429,12 +426,9 @@ export class AppUI {
       </div>
 
       <div class="config-group">
-        <div class="group-label">
-          <span>Rounds</span>
-          <span class="group-value">${this.config.rounds} rounds</span>
-        </div>
-        <div class="seg-row">
-          ${roundBtns}
+        <div class="group-label">Rounds</div>
+        <div class="rounds-row">
+          <div class="seg-row">${roundBtns}</div>
           <input id="custom-rounds-input" class="num-input" type="number" min="1" max="50" value="${this.config.rounds}" title="Custom rounds" />
         </div>
       </div>
@@ -445,15 +439,12 @@ export class AppUI {
       </div>
 
       <div class="config-group">
-        <div class="group-label">Enemy Swing Style</div>
+        <div class="group-label">Swing Style</div>
         <div class="seg-row">${swingBtns}</div>
       </div>
 
       <div class="config-group">
-        <div class="group-label">
-          <span>Jiggle Peeks</span>
-          <span class="group-value">Occasional bait before swing</span>
-        </div>
+        <div class="group-label">Jiggle Peeks</div>
         <div class="seg-row">
           <button class="seg-btn ${!this.config.jiggleEnabled ? 'selected' : ''}" data-jiggle="off">Off</button>
           <button class="seg-btn ${this.config.jiggleEnabled ? 'selected' : ''}" data-jiggle="on">On</button>
@@ -461,10 +452,7 @@ export class AppUI {
       </div>
 
       <div class="config-group">
-        <div class="group-label">
-          <span>Enemy Flashes</span>
-          <span class="group-value">Over · Around · Through</span>
-        </div>
+        <div class="group-label">Flashes</div>
         <div class="seg-row">${flashBtns}</div>
       </div>
     `;
@@ -473,11 +461,12 @@ export class AppUI {
   private buildSettingsTabHtml(): string {
     const s = this.settings;
     const ch = s.crosshair;
+    const loadedSlots = this.engine.getLoadedSoundSlots();
 
     return `
       <div class="config-group">
         <div class="group-label">
-          <span>Valorant Sensitivity</span>
+          <span>Sensitivity</span>
           <span class="group-value" id="sens-val">${s.sensitivity.toFixed(3)}</span>
         </div>
         <div class="slider-row">
@@ -488,7 +477,7 @@ export class AppUI {
 
       <div class="config-group">
         <div class="group-label">
-          <span>Scoped Sensitivity Multiplier</span>
+          <span>Scoped Multiplier</span>
           <span class="group-value" id="scope-sens-val">${s.scopedSensitivityMultiplier.toFixed(2)}</span>
         </div>
         <div class="slider-row">
@@ -497,7 +486,7 @@ export class AppUI {
       </div>
 
       <div class="config-group">
-        <div class="group-label">Orb Highlight Color</div>
+        <div class="group-label">Target Color</div>
         <div class="swatch-row">
           <button class="swatch-btn ${s.enemyHighlight === 'red' ? 'selected' : ''}" data-highlight="red">
             <span class="swatch-dot" style="background:#ff3b47"></span> Red
@@ -512,11 +501,11 @@ export class AppUI {
       </div>
 
       <div class="config-group">
-        <div class="group-label">Target Armor</div>
+        <div class="group-label">Target HP</div>
         <div class="seg-row">
-          <button class="seg-btn ${s.enemyHp === 150 ? 'selected' : ''}" data-hp="150">Full (150 HP)</button>
-          <button class="seg-btn ${s.enemyHp === 125 ? 'selected' : ''}" data-hp="125">Light (125 HP)</button>
-          <button class="seg-btn ${s.enemyHp === 100 ? 'selected' : ''}" data-hp="100">None (100 HP)</button>
+          <button class="seg-btn ${s.enemyHp === 150 ? 'selected' : ''}" data-hp="150">150</button>
+          <button class="seg-btn ${s.enemyHp === 125 ? 'selected' : ''}" data-hp="125">125</button>
+          <button class="seg-btn ${s.enemyHp === 100 ? 'selected' : ''}" data-hp="100">100</button>
         </div>
       </div>
 
@@ -540,8 +529,8 @@ export class AppUI {
           ).join('')}
         </div>
         <div class="seg-row">
-          <button class="seg-btn ${ch.firingError ? 'selected' : ''}" data-ch-error="on">Firing Error: On</button>
-          <button class="seg-btn ${!ch.firingError ? 'selected' : ''}" data-ch-error="off">Static Crosshair</button>
+          <button class="seg-btn ${ch.firingError ? 'selected' : ''}" data-ch-error="on">Dynamic</button>
+          <button class="seg-btn ${!ch.firingError ? 'selected' : ''}" data-ch-error="off">Static</button>
         </div>
       </div>
 
@@ -552,6 +541,25 @@ export class AppUI {
         </div>
         <div class="slider-row">
           <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="${s.masterVolume}" />
+        </div>
+      </div>
+
+      <div class="config-group">
+        <div class="group-label">
+          <span>Custom Sound Pack</span>
+          ${loadedSlots.length > 0 ? `<span class="group-value">${loadedSlots.length} loaded</span>` : ''}
+        </div>
+        <div class="sound-pack-row">
+          <label class="secondary-btn" for="sound-pack-input">Load Audio Files</label>
+          <input id="sound-pack-input" type="file" accept="audio/*" multiple class="hidden" />
+          ${loadedSlots.length > 0 ? '<button id="clear-sounds-btn" class="secondary-btn">Reset</button>' : ''}
+        </div>
+        <div class="sound-pack-note">
+          ${
+            loadedSlots.length > 0
+              ? `Active: ${loadedSlots.join(', ')}`
+              : 'Select .wav/.mp3/.ogg clips named vandal, phantom, sheriff, operator, guardian, headshot, kill, or flash_pop.'
+          }
         </div>
       </div>
     `;
@@ -726,6 +734,19 @@ export class AppUI {
         this.engine.updateSettings(this.settings);
         if (volVal) volVal.textContent = `${Math.round(v * 100)}%`;
       });
+
+      const soundInput = this.menuEl.querySelector<HTMLInputElement>('#sound-pack-input');
+      soundInput?.addEventListener('change', async () => {
+        if (soundInput.files && soundInput.files.length > 0) {
+          await this.engine.importSoundFiles(soundInput.files);
+          this.renderMenu();
+        }
+      });
+
+      this.menuEl.querySelector('#clear-sounds-btn')?.addEventListener('click', () => {
+        this.engine.clearCustomSounds();
+        this.renderMenu();
+      });
     }
   }
 
@@ -735,7 +756,7 @@ export class AppUI {
         <div class="panel-heading">Paused</div>
         <div class="config-group">
           <div class="group-label">
-            <span>Valorant Sensitivity</span>
+            <span>Sensitivity</span>
             <span class="group-value" id="pause-sens-val">${this.settings.sensitivity.toFixed(3)}</span>
           </div>
           <div class="slider-row">
@@ -745,8 +766,8 @@ export class AppUI {
         </div>
         <div class="pause-actions">
           <button id="pause-resume-btn" class="primary-cta">Resume</button>
-          <button id="pause-restart-btn" class="secondary-btn">Restart Session</button>
-          <button id="pause-exit-btn" class="secondary-btn">Back to Setup</button>
+          <button id="pause-restart-btn" class="secondary-btn">Restart</button>
+          <button id="pause-exit-btn" class="secondary-btn">Setup</button>
         </div>
       </div>
     `;
@@ -855,7 +876,7 @@ export class AppUI {
           <div class="summary-title-group">
             <h2>Session Complete</h2>
             <div class="summary-meta">
-              ${weapon.name} · ${summary.results.length} Rounds${isNewBestAvg ? ' · New Best Average TTK' : ''}
+              ${weapon.name} · ${summary.results.length} Rounds${isNewBestAvg ? ' · New Best Average' : ''}
             </div>
           </div>
           <div class="grade-block">
@@ -889,11 +910,11 @@ export class AppUI {
 
         <div class="breakdown-row">
           <div class="breakdown-section">
-            <h3>Average TTK by Swing</h3>
+            <h3>By Swing</h3>
             <div class="breakdown-list">${renderGroupLines(swingGroups)}</div>
           </div>
           <div class="breakdown-section">
-            <h3>Average TTK by Range</h3>
+            <h3>By Range</h3>
             <div class="breakdown-list">${renderGroupLines(rangeGroups)}</div>
           </div>
         </div>
@@ -914,7 +935,7 @@ export class AppUI {
         </table>
 
         <div class="summary-footer">
-          <button id="summary-menu-btn" class="secondary-btn">Change Setup</button>
+          <button id="summary-menu-btn" class="secondary-btn">Setup</button>
           <button id="summary-replay-btn" class="primary-cta">Play Again</button>
         </div>
       </div>
