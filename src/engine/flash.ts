@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AngleDefinition, BuiltAngleScene } from '../data/angles';
+import { BuiltPeekSlot } from '../data/maps';
 import { FlashMode, FlashType } from '../types';
 
 export interface FlashPopResult {
@@ -7,17 +7,14 @@ export interface FlashPopResult {
   blinded: boolean;
 }
 
-/** Fixed pop delay synced to the exact 0.57s pop peak of the Valorant flash audio clip */
+/** Fixed pop delay synced to the exact 0.57s pop peak of the real Valorant flash audio clip */
 export const FLASH_POP_SECONDS = 0.57;
 
 /**
- * Clean Valorant Flash System (stationary appear -> fixed countdown -> pop):
- * - Around Wall: appears just past the corner edge in the open lane
- * - Over Wall: appears cleanly above the top of the occluding wall
- * - Through Wall: appears directly on the front face of the occluding wall (Breach style)
- *
- * Blind rule: if the flash is on the player's screen IN ANY WAY when it pops (inside camera
- * frustum and unoccluded), the player is fully blinded. Turning away before it pops dodges it!
+ * Clean stationary Valorant Flash System (all blue):
+ * - Appears in place around, over, or through the active peek slot's corner wall
+ * - Pops after exact FLASH_POP_SECONDS (0.57s)
+ * - Blinds player if the pop point is anywhere on screen and unoccluded
  */
 export class FlashController {
   public readonly group = new THREE.Group();
@@ -84,8 +81,8 @@ export class FlashController {
     return Math.random() < 0.45;
   }
 
-  public pickFlashType(angle: AngleDefinition): FlashType {
-    const choices: FlashType[] = angle.openSkyChoke
+  public pickFlashType(builtSlot: BuiltPeekSlot): FlashType {
+    const choices: FlashType[] = builtSlot.slot.openSkyChoke
       ? ['around', 'over', 'through']
       : ['around', 'through', 'around', 'through', 'over'];
     return choices[Math.floor(Math.random() * choices.length)];
@@ -106,39 +103,35 @@ export class FlashController {
     this.flashLight.intensity = 0;
   }
 
-  /**
-   * Immediately spawns the flash in place (no traveling) at one of the 3 authentic positions.
-   * Pops after FLASH_POP_SECONDS (0.52s).
-   */
-  public launch(angle: AngleDefinition, built: BuiltAngleScene, type: FlashType): void {
+  public launch(builtSlot: BuiltPeekSlot, type: FlashType): void {
     this.active = true;
     this.popped = false;
     this.flashType = type;
     this.elapsed = 0;
 
-    const wallFrontZ = -(angle.cornerWallZ - built.wallDepth);
-    const enemyY = angle.enemyFloorY;
+    const { slot, grazeX } = builtSlot;
+    const wallFrontZ = -(slot.cornerWallZ - slot.wallDepth);
+    const enemyY = slot.enemyFloorY;
 
-    // Unified blue flash visual across all 3 types
     this.coreMat.color.setHex(0xe6f9ff);
     this.ringMat.color.setHex(0x38b6ff);
 
     if (type === 'around') {
       this.popPos.set(
-        built.grazeX + angle.peekDir * (0.55 + Math.random() * 0.65),
+        grazeX + slot.peekDir * (0.55 + Math.random() * 0.65),
         enemyY + 1.65 + Math.random() * 0.55,
         wallFrontZ + 0.45
       );
     } else if (type === 'over') {
-      const wallTopY = enemyY + angle.wallHeight;
+      const wallTopY = enemyY + slot.wallHeight;
       this.popPos.set(
-        angle.cornerWallX - angle.peekDir * (0.2 + Math.random() * 0.9) + angle.peekDir * 0.5,
+        slot.cornerWallX - slot.peekDir * (0.2 + Math.random() * 0.9) + slot.peekDir * 0.5,
         wallTopY + 0.55 + Math.random() * 0.45,
         wallFrontZ + 0.7
       );
     } else {
       this.popPos.set(
-        angle.cornerWallX - angle.peekDir * (0.65 + Math.random() * 0.95),
+        slot.cornerWallX - slot.peekDir * (0.65 + Math.random() * 0.95),
         enemyY + 1.55 + Math.random() * 0.65,
         wallFrontZ + 0.08
       );
@@ -192,7 +185,6 @@ export class FlashController {
     this.elapsed += dt;
     const t = Math.min(1, this.elapsed / FLASH_POP_SECONDS);
 
-    // Stationary crisp charge-up: outer countdown ring tightens onto the bright core right at pop!
     if (this.flashType === 'through') {
       this.ringMesh.rotation.set(0, 0, this.elapsed * 8.0);
     } else {
@@ -231,12 +223,6 @@ export class FlashController {
     return popResult;
   }
 
-  /**
-   * Checks if the flash pop point is on the player's screen IN ANY WAY:
-   * - In front of the camera plane
-   * - Inside the viewport NDC bounds ([-1, 1] x [-1, 1])
-   * - Unoccluded by solid walls
-   */
   private isFlashOnPlayerScreen(
     camera: THREE.PerspectiveCamera,
     occluders: THREE.Object3D[]

@@ -1,4 +1,4 @@
-import { ANGLES, AngleDefinition } from '../data/angles';
+import { MapDefinition, MAPS } from '../data/maps';
 import { WEAPON_LIST, WEAPONS } from '../data/weapons';
 import { FlashPopResult } from '../engine/flash';
 import {
@@ -10,11 +10,12 @@ import {
 import { formatFlashLabel, formatSwingLabel } from '../engine/scoring';
 import { loadPersonalBest, saveSessionConfig, saveSettings, updatePersonalBest } from '../storage';
 import {
-  AngleFilter,
   CrosshairPreset,
   CrosshairSettings,
+  EnemyCountMode,
   EnemyHighlightColor,
   FlashMode,
+  MapFilter,
   PersonalBest,
   SessionConfig,
   SessionSummary,
@@ -29,6 +30,13 @@ const SWING_OPTIONS: { id: SwingPool; label: string }[] = [
   { id: 'wide-short', label: 'Wide & Short' },
   { id: 'wide', label: 'Wide' },
   { id: 'short', label: 'Short' },
+];
+
+const ENEMY_COUNT_OPTIONS: { id: EnemyCountMode; label: string }[] = [
+  { id: '1', label: '1' },
+  { id: '2', label: '2' },
+  { id: '3', label: '3' },
+  { id: '1-3', label: '1–3' },
 ];
 
 const FLASH_OPTIONS: { id: FlashMode; label: string }[] = [
@@ -63,7 +71,9 @@ export class AppUI {
   private summaryEl!: HTMLElement;
 
   private hudRoundEl!: HTMLElement;
-  private hudAngleEl!: HTMLElement;
+  private hudMapEl!: HTMLElement;
+  private hudEnemiesDividerEl!: HTMLElement;
+  private hudEnemiesEl!: HTMLElement;
   private hudTimerDividerEl!: HTMLElement;
   private hudTimerEl!: HTMLElement;
   private hudWeaponEl!: HTMLElement;
@@ -110,7 +120,9 @@ export class AppUI {
         <div class="hud-top">
           <div id="hud-round" class="hud-round">1 / 5</div>
           <div class="hud-divider"></div>
-          <div id="hud-angle" class="hud-angle">Ascent — A Main <span>20m</span></div>
+          <div id="hud-map" class="hud-angle">Courtyard</div>
+          <div id="hud-enemies-divider" class="hud-divider hidden"></div>
+          <div id="hud-enemies" class="hud-round hidden"></div>
           <div id="hud-timer-divider" class="hud-divider hidden"></div>
           <div id="hud-timer" class="hud-timer hidden"></div>
         </div>
@@ -141,7 +153,7 @@ export class AppUI {
         <div id="kill-banner" class="kill-banner hidden">
           <div id="kill-ttk" class="kill-ttk">248 ms</div>
           <div class="kill-meta">
-            <div id="kill-tag" class="kill-tag">1-TAP</div>
+            <div id="kill-tag" class="kill-tag">1-Tap</div>
             <div id="kill-detail" class="kill-detail">Wide Swing · 1 shot</div>
           </div>
         </div>
@@ -162,7 +174,9 @@ export class AppUI {
     this.summaryEl = this.root.querySelector('#summary-screen')!;
 
     this.hudRoundEl = this.root.querySelector('#hud-round')!;
-    this.hudAngleEl = this.root.querySelector('#hud-angle')!;
+    this.hudMapEl = this.root.querySelector('#hud-map')!;
+    this.hudEnemiesDividerEl = this.root.querySelector('#hud-enemies-divider')!;
+    this.hudEnemiesEl = this.root.querySelector('#hud-enemies')!;
     this.hudTimerDividerEl = this.root.querySelector('#hud-timer-divider')!;
     this.hudTimerEl = this.root.querySelector('#hud-timer')!;
     this.hudWeaponEl = this.root.querySelector('#hud-weapon')!;
@@ -218,9 +232,17 @@ export class AppUI {
     if (!inGame) return;
 
     this.hudRoundEl.textContent = `${hud.roundNumber} / ${hud.totalRounds}`;
-    this.hudAngleEl.innerHTML = `${hud.angle.mapName} — ${hud.angle.name} <span>${hud.angle.distanceMeters}m</span>`;
+    this.hudMapEl.textContent = hud.map.name;
 
-    // Only show timer when actively counting or locked on kill (no default-state HOLD badge)
+    if (hud.enemiesTotal > 1) {
+      this.hudEnemiesDividerEl.classList.remove('hidden');
+      this.hudEnemiesEl.classList.remove('hidden');
+      this.hudEnemiesEl.textContent = `${hud.enemiesRemaining} left`;
+    } else {
+      this.hudEnemiesDividerEl.classList.add('hidden');
+      this.hudEnemiesEl.classList.add('hidden');
+    }
+
     if (hud.phase === 'round_end' && hud.lastResult) {
       this.hudTimerDividerEl.classList.remove('hidden');
       this.hudTimerEl.classList.remove('hidden');
@@ -250,16 +272,17 @@ export class AppUI {
 
     if (hud.phase === 'round_end' && hud.lastResult) {
       const r = hud.lastResult;
-      const isOneTap = r.shotsFired === 1;
+      const isClean = r.shotsFired === r.enemyCount;
       this.killBannerEl.classList.remove('hidden');
-      this.killBannerEl.classList.toggle('hs', isOneTap);
+      this.killBannerEl.classList.toggle('hs', isClean);
       this.killTtkEl.textContent = `${r.ttkMs} ms`;
-      this.killTagEl.textContent = isOneTap ? '1-Tap' : 'Eliminated';
+      this.killTagEl.textContent =
+        r.enemyCount > 1 ? (isClean ? `${r.enemyCount}x Clean` : `Cleared (${r.enemyCount})`) : isClean ? '1-Tap' : 'Eliminated';
       const shotWord = r.shotsFired === 1 ? '1 shot' : `${r.shotsFired} shots`;
       const flashNote = r.flashType
         ? ` · ${r.flashBlinded ? 'Blinded' : 'Flash Dodged'}`
         : '';
-      this.killDetailEl.textContent = `${formatSwingLabel(r.swingType)} · ${shotWord} · ${r.firstShotMs} ms 1st shot${flashNote}`;
+      this.killDetailEl.textContent = `${r.angleLabels.join(' + ')} · ${shotWord} · ${r.firstShotMs} ms 1st shot${flashNote}`;
     } else {
       this.killBannerEl.classList.add('hidden');
     }
@@ -289,32 +312,33 @@ export class AppUI {
     this.renderSummary(summary, pbResult.isNewBestAvg);
   }
 
-  private getPreviewAngle(): AngleDefinition {
-    if (this.config.angleFilter === 'all') {
-      return ANGLES.find((a) => a.id === 'mid-wall-left') ?? ANGLES[0];
+  private getPreviewMap(): MapDefinition {
+    if (this.config.mapFilter === 'all') {
+      return MAPS.find((m) => m.id === 'courtyard') ?? MAPS[0];
     }
     if (
-      this.config.angleFilter === 'close' ||
-      this.config.angleFilter === 'mid' ||
-      this.config.angleFilter === 'far' ||
-      this.config.angleFilter === 'elevated'
+      this.config.mapFilter === 'close' ||
+      this.config.mapFilter === 'mid' ||
+      this.config.mapFilter === 'far' ||
+      this.config.mapFilter === 'elevated'
     ) {
-      return ANGLES.find((a) => a.rangeCategory === this.config.angleFilter) ?? ANGLES[0];
+      return MAPS.find((m) => m.rangeCategory === this.config.mapFilter) ?? MAPS[0];
     }
-    return ANGLES.find((a) => a.id === this.config.angleFilter) ?? ANGLES[0];
+    return MAPS.find((m) => m.id === this.config.mapFilter) ?? MAPS[0];
   }
 
   private renderMenu(): void {
-    const previewAngle = this.getPreviewAngle();
+    const previewMap = this.getPreviewMap();
+    const angleSummary = previewMap.slots.map((s) => s.label).join(' · ');
     const pbHtml = this.personalBest
       ? `
         <div class="pb-strip">
           <div class="pb-stat">
-            <span class="pb-label">Best Avg TTK</span>
+            <span class="pb-label">Best Avg</span>
             <span class="pb-value">${this.personalBest.bestAvgTtkMs} ms</span>
           </div>
           <div class="pb-stat">
-            <span class="pb-label">Fastest Kill</span>
+            <span class="pb-label">Fastest</span>
             <span class="pb-value">${this.personalBest.bestSingleTtkMs} ms</span>
           </div>
           <div class="pb-stat">
@@ -343,10 +367,10 @@ export class AppUI {
       <section class="menu-stage">
         <div class="stage-top">${pbHtml}</div>
         <div class="stage-bottom">
-          <div class="angle-caption-title">${previewAngle.mapName} — ${previewAngle.name}<span>${previewAngle.distanceMeters}m</span></div>
+          <div class="angle-caption-title">${previewMap.name}<span>${angleSummary}</span></div>
           <div class="controls-legend">
             <span><kbd>LMB</kbd> Fire</span>
-            <span><kbd>RMB</kbd> ADS / Scope</span>
+            <span><kbd>RMB</kbd> Hold ADS</span>
             <span><kbd>R</kbd> Reload</span>
             <span><kbd>ESC</kbd> Pause</span>
           </div>
@@ -382,30 +406,32 @@ export class AppUI {
     `
     ).join('');
 
+    const enemyBtns = ENEMY_COUNT_OPTIONS.map(
+      (opt) => `
+      <button class="seg-btn ${this.config.enemyCountMode === opt.id ? 'selected' : ''}" data-enemies="${opt.id}">${opt.label}</button>
+    `
+    ).join('');
+
     const flashBtns = FLASH_OPTIONS.map(
       (opt) => `
       <button class="seg-btn ${this.config.flashMode === opt.id ? 'selected' : ''}" data-flash="${opt.id}">${opt.label}</button>
     `
     ).join('');
 
-    const closeCount = ANGLES.filter((a) => a.rangeCategory === 'close').length;
-    const midCount = ANGLES.filter((a) => a.rangeCategory === 'mid').length;
-    const farCount = ANGLES.filter((a) => a.rangeCategory === 'far').length;
-    const elevCount = ANGLES.filter((a) => a.rangeCategory === 'elevated').length;
-
-    const angleOptions = `
-      <option value="all" ${this.config.angleFilter === 'all' ? 'selected' : ''}>All Angles (${ANGLES.length})</option>
+    const mapOptions = `
+      <option value="all" ${this.config.mapFilter === 'all' ? 'selected' : ''}>All Maps (${MAPS.length} · 18 angles)</option>
       <optgroup label="By Range">
-        <option value="close" ${this.config.angleFilter === 'close' ? 'selected' : ''}>Close (${closeCount} · 10–14m)</option>
-        <option value="mid" ${this.config.angleFilter === 'mid' ? 'selected' : ''}>Mid (${midCount} · 20–23m)</option>
-        <option value="far" ${this.config.angleFilter === 'far' ? 'selected' : ''}>Far (${farCount} · 34–40m)</option>
-        <option value="elevated" ${this.config.angleFilter === 'elevated' ? 'selected' : ''}>Elevated (${elevCount} · Up & Down)</option>
+        <option value="close" ${this.config.mapFilter === 'close' ? 'selected' : ''}>Close (Bazaar)</option>
+        <option value="mid" ${this.config.mapFilter === 'mid' ? 'selected' : ''}>Mid (Courtyard)</option>
+        <option value="far" ${this.config.mapFilter === 'far' ? 'selected' : ''}>Far (Citadel)</option>
+        <option value="elevated" ${this.config.mapFilter === 'elevated' ? 'selected' : ''}>Elevated (Sanctum · Overlook · Foundry)</option>
       </optgroup>
-      <optgroup label="Specific Angle">
-        ${ANGLES.map(
-          (a) =>
-            `<option value="${a.id}" ${this.config.angleFilter === a.id ? 'selected' : ''}>${a.mapName} — ${a.name} (${a.distanceMeters}m)</option>`
-        ).join('')}
+      <optgroup label="Specific Map">
+        ${MAPS.map((m) => {
+          const minD = Math.min(...m.slots.map((s) => s.distanceMeters));
+          const maxD = Math.max(...m.slots.map((s) => s.distanceMeters));
+          return `<option value="${m.id}" ${this.config.mapFilter === m.id ? 'selected' : ''}>${m.name} (${minD}–${maxD}m · ${m.slots.length} angles)</option>`;
+        }).join('')}
       </optgroup>
     `;
 
@@ -413,6 +439,11 @@ export class AppUI {
       <div class="config-group">
         <div class="group-label">Weapon</div>
         <div class="weapon-list">${weaponItems}</div>
+      </div>
+
+      <div class="config-group">
+        <div class="group-label">Map</div>
+        <select id="map-select" class="select-input">${mapOptions}</select>
       </div>
 
       <div class="config-group">
@@ -424,8 +455,16 @@ export class AppUI {
       </div>
 
       <div class="config-group">
-        <div class="group-label">Angles</div>
-        <select id="angle-select" class="select-input">${angleOptions}</select>
+        <div class="group-label">Enemies per Round</div>
+        <div class="seg-row">${enemyBtns}</div>
+      </div>
+
+      <div class="config-group">
+        <div class="group-label">Angle Hint</div>
+        <div class="seg-row">
+          <button class="seg-btn ${this.config.showAngleHint ? 'selected' : ''}" data-hint="on">On</button>
+          <button class="seg-btn ${!this.config.showAngleHint ? 'selected' : ''}" data-hint="off">Off</button>
+        </div>
       </div>
 
       <div class="config-group">
@@ -565,6 +604,14 @@ export class AppUI {
         });
       });
 
+      this.menuEl.querySelector<HTMLSelectElement>('#map-select')?.addEventListener('change', (e) => {
+        const val = (e.target as HTMLSelectElement).value as MapFilter;
+        this.config = { ...this.config, mapFilter: val };
+        saveSessionConfig(this.config);
+        this.engine.updateConfigPreview(this.config);
+        this.renderMenu();
+      });
+
       this.menuEl.querySelectorAll<HTMLButtonElement>('[data-rounds]').forEach((btn) => {
         btn.addEventListener('click', () => {
           this.config = { ...this.config, rounds: Number(btn.dataset.rounds) };
@@ -581,12 +628,20 @@ export class AppUI {
         this.renderMenu();
       });
 
-      this.menuEl.querySelector<HTMLSelectElement>('#angle-select')?.addEventListener('change', (e) => {
-        const val = (e.target as HTMLSelectElement).value as AngleFilter;
-        this.config = { ...this.config, angleFilter: val };
-        saveSessionConfig(this.config);
-        this.engine.updateConfigPreview(this.config);
-        this.renderMenu();
+      this.menuEl.querySelectorAll<HTMLButtonElement>('[data-enemies]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.config = { ...this.config, enemyCountMode: btn.dataset.enemies as EnemyCountMode };
+          saveSessionConfig(this.config);
+          this.renderMenu();
+        });
+      });
+
+      this.menuEl.querySelectorAll<HTMLButtonElement>('[data-hint]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.config = { ...this.config, showAngleHint: btn.dataset.hint === 'on' };
+          saveSessionConfig(this.config);
+          this.renderMenu();
+        });
       });
 
       this.menuEl.querySelectorAll<HTMLButtonElement>('[data-swing]').forEach((btn) => {
@@ -781,7 +836,7 @@ export class AppUI {
     const weapon = WEAPONS[summary.config.weaponId];
 
     const swingGroups = new Map<string, number[]>();
-    const rangeGroups = new Map<string, number[]>();
+    const mapGroups = new Map<string, number[]>();
 
     for (const r of summary.results) {
       const sKey = formatSwingLabel(r.swingType);
@@ -789,10 +844,9 @@ export class AppUI {
       sArr.push(r.ttkMs);
       swingGroups.set(sKey, sArr);
 
-      const rKey = r.rangeCategory.charAt(0).toUpperCase() + r.rangeCategory.slice(1);
-      const rArr = rangeGroups.get(rKey) ?? [];
-      rArr.push(r.ttkMs);
-      rangeGroups.set(rKey, rArr);
+      const mArr = mapGroups.get(r.mapName) ?? [];
+      mArr.push(r.ttkMs);
+      mapGroups.set(r.mapName, mArr);
     }
 
     const renderGroupLines = (map: Map<string, number[]>) =>
@@ -809,6 +863,7 @@ export class AppUI {
         .join('');
 
     const showFlashCol = summary.flashesTotal > 0;
+    const showEnemiesCol = summary.results.some((r) => r.enemyCount > 1);
 
     const rowsHtml = summary.results
       .map((r) => {
@@ -820,8 +875,8 @@ export class AppUI {
         return `
           <tr>
             <td class="mono">${r.roundIndex + 1}</td>
-            <td>${r.mapName} — ${r.angleName} (${r.distanceMeters}m)</td>
-            <td>${formatSwingLabel(r.swingType)}</td>
+            <td>${r.mapName} — ${r.angleLabels.join(' + ')}</td>
+            ${showEnemiesCol ? `<td class="mono">${r.enemyCount}</td>` : ''}
             ${showFlashCol ? `<td>${flashCell}</td>` : ''}
             <td class="mono">${r.shotsFired}</td>
             <td class="mono">${r.firstShotMs} ms</td>
@@ -865,11 +920,11 @@ export class AppUI {
 
         <div class="metrics-strip">
           <div class="metric-item">
-            <span class="metric-label">Avg TTK</span>
+            <span class="metric-label">Avg Clear</span>
             <span class="metric-val highlight">${summary.avgTtkMs} ms</span>
           </div>
           <div class="metric-item">
-            <span class="metric-label">Best TTK</span>
+            <span class="metric-label">Fastest</span>
             <span class="metric-val">${summary.bestTtkMs} ms</span>
           </div>
           <div class="metric-item">
@@ -877,7 +932,7 @@ export class AppUI {
             <span class="metric-val">${summary.avgFirstShotMs} ms</span>
           </div>
           <div class="metric-item">
-            <span class="metric-label">1-Tap %</span>
+            <span class="metric-label">Clean Rounds</span>
             <span class="metric-val">${summary.oneTapRate}%</span>
           </div>
           ${flashMetricHtml}
@@ -885,12 +940,12 @@ export class AppUI {
 
         <div class="breakdown-row">
           <div class="breakdown-section">
-            <h3>By Swing</h3>
-            <div class="breakdown-list">${renderGroupLines(swingGroups)}</div>
+            <h3>By Map</h3>
+            <div class="breakdown-list">${renderGroupLines(mapGroups)}</div>
           </div>
           <div class="breakdown-section">
-            <h3>By Range</h3>
-            <div class="breakdown-list">${renderGroupLines(rangeGroups)}</div>
+            <h3>By Swing</h3>
+            <div class="breakdown-list">${renderGroupLines(swingGroups)}</div>
           </div>
         </div>
 
@@ -898,12 +953,12 @@ export class AppUI {
           <thead>
             <tr>
               <th class="num">#</th>
-              <th>Angle</th>
-              <th>Swing</th>
+              <th>Map & Angles</th>
+              ${showEnemiesCol ? '<th class="num">Orbs</th>' : ''}
               ${showFlashCol ? '<th>Flash</th>' : ''}
               <th class="num">Shots</th>
               <th class="num">1st Shot</th>
-              <th class="num">TTK</th>
+              <th class="num">Clear</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>

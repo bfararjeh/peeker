@@ -11,23 +11,16 @@ const HIGHLIGHT_COLORS: Record<
 };
 
 /**
- * Floating Valorant head-sized target orb.
- * - Sits at exact Valorant standing head center height (1.62m), drops to 1.18m on crouch.
- * - Exact crisp head-sized sphere (0.142m radius) with high-contrast highlight rim and ground shadow
- *   for instant distance/depth readability from 9m to 38m.
+ * Clean floating Valorant head-sized target orb (shadowless — no castShadow, no ground disk).
+ * Sits at exact Valorant standing head center height (1.62m), drops to 1.18m on crouch.
  */
 export class EnemyOrbModel {
   public readonly root = new THREE.Group();
-  public readonly hitboxMeshes: THREE.Object3D[] = [];
+  public readonly hitboxMesh: THREE.Mesh;
 
   private orbGroup = new THREE.Group();
-  private orbMesh: THREE.Mesh;
-  private rimMesh: THREE.Mesh;
-  private shadowMesh: THREE.Mesh;
-
   private coreMat: THREE.MeshStandardMaterial;
   private rimMat: THREE.MeshBasicMaterial;
-  private shadowMat: THREE.MeshBasicMaterial;
 
   private dead = false;
   private deathTimer = 0;
@@ -36,48 +29,38 @@ export class EnemyOrbModel {
 
   private readonly orbRadius = 0.142;
 
-  constructor(highlight: EnemyHighlightColor = 'red') {
+  constructor(highlight: EnemyHighlightColor = 'red', enemyIndex = 0) {
     this.currentHighlight = highlight;
     const palette = HIGHLIGHT_COLORS[highlight];
 
-    // Main floating orb
     const orbGeo = new THREE.SphereGeometry(this.orbRadius, 24, 24);
     this.coreMat = new THREE.MeshStandardMaterial({
       color: palette.core,
       emissive: palette.emissive,
       roughness: 0.32,
-      metalness: 0.18,
+      metalness: 0.16,
     });
-    this.orbMesh = new THREE.Mesh(orbGeo, this.coreMat);
-    this.orbMesh.castShadow = true;
-    this.orbMesh.userData.hitZone = 'head' as HitZone;
-    this.orbGroup.add(this.orbMesh);
-    this.hitboxMeshes.push(this.orbMesh);
+    this.hitboxMesh = new THREE.Mesh(orbGeo, this.coreMat);
+    this.hitboxMesh.castShadow = false;
+    this.hitboxMesh.receiveShadow = false;
+    this.hitboxMesh.userData.hitZone = 'head' as HitZone;
+    this.hitboxMesh.userData.enemyIndex = enemyIndex;
+    this.orbGroup.add(this.hitboxMesh);
 
-    // Crisp inverted-hull highlight rim so the orb reads sharply at 36m+
     const rimGeo = new THREE.SphereGeometry(this.orbRadius * 1.14, 20, 20);
     this.rimMat = new THREE.MeshBasicMaterial({
       color: palette.rim,
       side: THREE.BackSide,
     });
-    this.rimMesh = new THREE.Mesh(rimGeo, this.rimMat);
-    this.orbGroup.add(this.rimMesh);
+    const rimMesh = new THREE.Mesh(rimGeo, this.rimMat);
+    this.orbGroup.add(rimMesh);
 
     this.orbGroup.position.set(0, 1.62, 0);
     this.root.add(this.orbGroup);
+  }
 
-    // Subtle ground contact shadow disk directly under the floating orb (essential for 3D depth!)
-    const shadowGeo = new THREE.CircleGeometry(0.24, 18);
-    this.shadowMat = new THREE.MeshBasicMaterial({
-      color: 0x090d12,
-      transparent: true,
-      opacity: 0.34,
-      depthWrite: false,
-    });
-    this.shadowMesh = new THREE.Mesh(shadowGeo, this.shadowMat);
-    this.shadowMesh.rotation.x = -Math.PI / 2;
-    this.shadowMesh.position.set(0, 0.015, 0);
-    this.root.add(this.shadowMesh);
+  public setEnemyIndex(idx: number): void {
+    this.hitboxMesh.userData.enemyIndex = idx;
   }
 
   public setHighlightColor(color: EnemyHighlightColor): void {
@@ -95,8 +78,6 @@ export class EnemyOrbModel {
     this.orbGroup.scale.setScalar(1);
     this.orbGroup.position.set(0, 1.62, 0);
     this.orbGroup.visible = true;
-    this.shadowMesh.visible = true;
-    this.shadowMat.opacity = 0.34;
     this.setHighlightColor(this.currentHighlight);
     this.root.visible = true;
   }
@@ -123,23 +104,18 @@ export class EnemyOrbModel {
 
     if (this.dead) {
       this.deathTimer += dt;
-      const t = Math.min(1, this.deathTimer / 0.14);
-      // Instant crisp pop-collapse on kill
+      const t = Math.min(1, this.deathTimer / 0.13);
       this.orbGroup.scale.setScalar(Math.max(0.01, 1 - t));
-      this.shadowMat.opacity = Math.max(0, 0.34 * (1 - t));
       if (t >= 1) {
         this.orbGroup.visible = false;
-        this.shadowMesh.visible = false;
       }
       return;
     }
 
-    // Exact Valorant head height: 1.62m standing, 1.18m crouched, subtle 1.5cm run bob
-    const speedRatio = Math.min(1, Math.abs(velocity) / 5.4);
+    const speedRatio = Math.min(1, Math.abs(velocity) / 4.65);
     const bob = Math.abs(Math.sin(strideDistance * 3.4)) * 0.018 * speedRatio;
     this.orbGroup.position.y = 1.62 - crouch * 0.44 + bob;
 
-    // Dink flash recovery (non-lethal hit like Phantom 140 or Sheriff 145)
     if (this.flinchTimer > 0) {
       this.flinchTimer = Math.max(0, this.flinchTimer - dt);
       const pulse = 1 + (this.flinchTimer / 0.14) * 0.22;
@@ -151,24 +127,14 @@ export class EnemyOrbModel {
     }
   }
 
-  /**
-   * Returns world-space visibility probe points across the orb's horizontal width
-   * so reaction timing starts on the exact frame the orb edge clears the corner wall.
-   */
   public getVisibilityProbePoints(crouch: number): THREE.Vector3[] {
     this.root.updateMatrixWorld(true);
     const y = 1.62 - crouch * 0.44;
     const r = this.orbRadius * 0.85;
-    const localPoints = [
+    return [
       new THREE.Vector3(0, y, 0),
       new THREE.Vector3(r, y, 0),
       new THREE.Vector3(-r, y, 0),
-    ];
-    return localPoints.map((p) => p.applyMatrix4(this.root.matrixWorld));
-  }
-
-  public getCenterWorldPos(crouch: number): THREE.Vector3 {
-    this.root.updateMatrixWorld(true);
-    return new THREE.Vector3(0, 1.62 - crouch * 0.44, 0).applyMatrix4(this.root.matrixWorld);
+    ].map((p) => p.applyMatrix4(this.root.matrixWorld));
   }
 }

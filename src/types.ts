@@ -1,12 +1,14 @@
 export type WeaponId = 'vandal' | 'sheriff' | 'operator';
 
-export type AngleRangeCategory = 'close' | 'mid' | 'far' | 'elevated';
+export type MapRangeCategory = 'close' | 'mid' | 'far' | 'elevated';
 
-export type AngleFilter = 'all' | AngleRangeCategory | string;
+export type MapFilter = 'all' | MapRangeCategory | string;
 
 export type SwingPool = 'wide-short' | 'wide' | 'short';
 
 export type SwingType = 'wide' | 'short' | 'jiggle-wide' | 'jiggle-short';
+
+export type EnemyCountMode = '1' | '2' | '3' | '1-3';
 
 export type FlashMode = 'off' | 'sometimes' | 'always';
 
@@ -27,26 +29,28 @@ export interface CrosshairSettings {
 }
 
 export interface UserSettings {
-  sensitivity: number; // Exact Valorant sensitivity (0.07 deg/count * sens)
-  scopedSensitivityMultiplier: number; // Focal-length scaled multiplier
-  operatorZoom: 2.5 | 5.0; // Single hold-to-scope Operator zoom level
+  sensitivity: number;
+  scopedSensitivityMultiplier: number;
+  operatorZoom: 2.5 | 5.0;
   enemyHighlight: EnemyHighlightColor;
-  enemyHp: number; // Default 150 (Full Shields)
-  masterVolume: number; // 0..1
+  enemyHp: number;
+  masterVolume: number;
   crosshair: CrosshairSettings;
 }
 
 export interface SessionConfig {
   weaponId: WeaponId;
   rounds: number;
-  angleFilter: AngleFilter;
+  mapFilter: MapFilter;
   swingPool: SwingPool;
   jiggleEnabled: boolean;
+  enemyCountMode: EnemyCountMode;
+  showAngleHint: boolean;
   flashMode: FlashMode;
 }
 
 export interface DamageFalloffBand {
-  maxMeters: number; // Infinity for final band
+  maxMeters: number;
   head: number;
   body: number;
   leg: number;
@@ -57,36 +61,24 @@ export interface WeaponSpec {
   name: string;
   category: 'Rifle' | 'Sidearm' | 'Sniper';
   magSize: number;
-  fireRate: number; // Rounds per second
-  adsFireRate: number; // Exact ADS rounds per second (e.g. Vandal 8.775)
+  fireRate: number;
+  adsFireRate: number;
   automatic: boolean;
   reloadSeconds: number;
-  /** First-bullet spread std-dev in degrees (center-weighted Gaussian) */
   hipSpreadDeg: number;
   adsSpreadDeg: number;
-  /** Zoom multipliers cycled by right-click. Empty for no zoom. */
   zoomLevels: number[];
   isSniperScope: boolean;
-  /** Per-shot cumulative vertical bullet recoil curve in degrees (index = shotIndex 0..N) */
   verticalBulletCurveDeg: number[];
-  /** Plateau vertical bullet recoil (degrees) once past verticalBulletCurveDeg */
   maxBulletPitchDeg: number;
-  /** Fraction of bullet recoil shown as camera kick on hipfire (ADS tracks ~100%) */
   hipCameraPitchRatio: number;
-  /** Instant visual punch added to camera pitch on each shot (degrees) */
   cameraPunchPitchDeg: number;
-  /** Horizontal T-spray sway amplitude after vertical climb phase (degrees) */
   sprayYawAmplitudeDeg: number;
-  /** Shot index where horizontal T-spray begins */
   horizontalStartShot: number;
-  /** Delay before recoil starts recovering after last shot (seconds) */
   recoveryDelaySec: number;
-  /** Time in seconds for full recoil & spread recovery */
   recoverySeconds: number;
-  /** Dynamic bloom added per shot (degrees) */
   bloomPerShotDeg: number;
   maxBloomDeg: number;
-  /** Brief FOV punch on shot (degrees) */
   fovPunchDeg: number;
   damageBands: DamageFalloffBand[];
   summary: string;
@@ -96,20 +88,20 @@ export type HitZone = 'head' | 'body' | 'leg';
 
 export interface RoundResult {
   roundIndex: number;
-  angleId: string;
-  angleName: string;
+  mapId: string;
   mapName: string;
-  rangeCategory: AngleRangeCategory;
+  angleLabels: string[];
+  rangeCategory: MapRangeCategory;
   distanceMeters: number;
+  enemyCount: number;
   swingType: SwingType;
   weaponId: WeaponId;
+  /** Total round clear time: first orb visible -> final kill (ms) */
   ttkMs: number;
   firstShotMs: number;
   shotsFired: number;
   hits: number;
   headshots: number;
-  bodyShots: number;
-  legShots: number;
   killedByHeadshot: boolean;
   totalDamage: number;
   flashType: FlashType | null;
@@ -123,8 +115,8 @@ export interface SessionSummary {
   medianTtkMs: number;
   bestTtkMs: number;
   avgFirstShotMs: number;
-  oneTapRate: number; // 0..100
-  accuracy: number; // 0..100
+  oneTapRate: number;
+  accuracy: number;
   flashesTotal: number;
   flashesDodged: number;
   score: number;

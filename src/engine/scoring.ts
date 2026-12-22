@@ -33,8 +33,9 @@ export function computeSessionSummary(
     results.reduce((acc, r) => acc + r.firstShotMs, 0) / results.length
   );
 
-  const oneTaps = results.filter((r) => r.shotsFired === 1).length;
-  const oneTapRate = Math.round((oneTaps / results.length) * 100);
+  // Clean 1-tap rate: rounds where shotsFired === enemyCount (every orb killed in 1 bullet!)
+  const cleanRounds = results.filter((r) => r.shotsFired === r.enemyCount).length;
+  const oneTapRate = Math.round((cleanRounds / results.length) * 100);
 
   const totalShots = results.reduce((acc, r) => acc + r.shotsFired, 0);
   const totalHits = results.reduce((acc, r) => acc + r.hits, 0);
@@ -44,16 +45,23 @@ export function computeSessionSummary(
   const flashesTotal = flashedRounds.length;
   const flashesDodged = flashedRounds.filter((r) => !r.flashBlinded).length;
 
-  const speedPoints = Math.max(0, Math.round(1250 * Math.exp(-Math.max(0, avgTtkMs - 140) / 560)));
+  // Normalize speed grade fairly when multi-enemy rounds take longer to clear
+  const avgEnemies = results.reduce((acc, r) => acc + r.enemyCount, 0) / results.length;
+  const effectivePerEnemyMs = avgTtkMs / Math.max(1, 1 + (avgEnemies - 1) * 0.72);
+
+  const speedPoints = Math.max(
+    0,
+    Math.round(1250 * Math.exp(-Math.max(0, effectivePerEnemyMs - 140) / 560))
+  );
   const precisionBonus = Math.round(oneTapRate * 1.2 + accuracy * 0.9);
   const flashBonus = flashesTotal > 0 ? Math.round((flashesDodged / flashesTotal) * 100) : 0;
   const score = speedPoints + precisionBonus + flashBonus;
 
   let grade: SessionSummary['grade'] = 'D';
-  if (avgTtkMs <= 340 && accuracy >= 50) grade = 'S';
-  else if (avgTtkMs <= 460) grade = 'A';
-  else if (avgTtkMs <= 640) grade = 'B';
-  else if (avgTtkMs <= 920) grade = 'C';
+  if (effectivePerEnemyMs <= 340 && accuracy >= 50) grade = 'S';
+  else if (effectivePerEnemyMs <= 470) grade = 'A';
+  else if (effectivePerEnemyMs <= 660) grade = 'B';
+  else if (effectivePerEnemyMs <= 950) grade = 'C';
 
   return {
     config,

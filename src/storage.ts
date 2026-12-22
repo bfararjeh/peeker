@@ -1,9 +1,9 @@
-import { ANGLES } from './data/angles';
+import { MAPS } from './data/maps';
 import { PersonalBest, SessionConfig, UserSettings } from './types';
 
 const SETTINGS_KEY = 'peeker_settings_v2';
-const CONFIG_KEY = 'peeker_config_v2';
-const BEST_KEY = 'peeker_best_v2';
+const CONFIG_KEY = 'peeker_config_v3';
+const BEST_KEY = 'peeker_best_v3';
 
 export const DEFAULT_SETTINGS: UserSettings = {
   sensitivity: 0.35,
@@ -26,9 +26,11 @@ export const DEFAULT_SETTINGS: UserSettings = {
 export const DEFAULT_CONFIG: SessionConfig = {
   weaponId: 'vandal',
   rounds: 5,
-  angleFilter: 'all',
+  mapFilter: 'all',
   swingPool: 'wide-short',
   jiggleEnabled: false,
+  enemyCountMode: '1',
+  showAngleHint: true,
   flashMode: 'sometimes',
 };
 
@@ -62,14 +64,7 @@ export function loadSessionConfig(): SessionConfig {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
     if (!raw) return { ...DEFAULT_CONFIG };
-    const parsed = JSON.parse(raw) as Omit<Partial<SessionConfig>, 'swingPool' | 'weaponId'> & {
-      swingPool?: string;
-      weaponId?: string;
-    };
-    if (parsed.swingPool === 'all-jiggle') {
-      parsed.swingPool = 'wide-short';
-      parsed.jiggleEnabled = true;
-    }
+    const parsed = JSON.parse(raw) as Partial<SessionConfig>;
     if (
       parsed.weaponId &&
       parsed.weaponId !== 'vandal' &&
@@ -80,13 +75,13 @@ export function loadSessionConfig(): SessionConfig {
     }
     const validRanges = new Set(['all', 'close', 'mid', 'far', 'elevated']);
     if (
-      parsed.angleFilter &&
-      !validRanges.has(parsed.angleFilter) &&
-      !ANGLES.some((a) => a.id === parsed.angleFilter)
+      parsed.mapFilter &&
+      !validRanges.has(parsed.mapFilter) &&
+      !MAPS.some((m) => m.id === parsed.mapFilter)
     ) {
-      parsed.angleFilter = 'all';
+      parsed.mapFilter = 'all';
     }
-    return { ...DEFAULT_CONFIG, ...(parsed as Partial<SessionConfig>) };
+    return { ...DEFAULT_CONFIG, ...parsed };
   } catch {
     return { ...DEFAULT_CONFIG };
   }
