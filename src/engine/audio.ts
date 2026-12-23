@@ -1,13 +1,15 @@
 import { FlashType, WeaponId } from '../types';
 
+const soundUrl = (file: string): string => `${import.meta.env.BASE_URL}sounds/${file}`;
+
 const BUNDLED_CLIPS = {
-  vandal: ['/sounds/vandal_1.mp3', '/sounds/vandal_2.mp3', '/sounds/vandal_3.mp3'],
-  sheriff: ['/sounds/sheriff_1.mp3', '/sounds/sheriff_2.mp3'],
-  operator: ['/sounds/operator_1.mp3', '/sounds/operator_2.mp3'],
-  kill_1: ['/sounds/kill.mp3'],
-  kill_2: ['/sounds/kill_2.mp3'],
-  kill_3: ['/sounds/kill_3.mp3'],
-  flash_pop: ['/sounds/flash_pop.mp3'],
+  vandal: [soundUrl('vandal_1.mp3'), soundUrl('vandal_2.mp3'), soundUrl('vandal_3.mp3')],
+  sheriff: [soundUrl('sheriff_1.mp3'), soundUrl('sheriff_2.mp3')],
+  operator: [soundUrl('operator_1.mp3'), soundUrl('operator_2.mp3')],
+  kill_1: [soundUrl('kill.mp3')],
+  kill_2: [soundUrl('kill_2.mp3')],
+  kill_3: [soundUrl('kill_3.mp3')],
+  flash_pop: [soundUrl('flash_pop.mp3')],
 } as const;
 
 type ClipGroup = keyof typeof BUNDLED_CLIPS;
